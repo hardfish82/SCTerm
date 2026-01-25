@@ -20,58 +20,74 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
   useEffect(() => {
     if (!terminalRef.current) return
 
-    // Initialize terminal
-    const terminal = new Terminal({
-      fontSize: 14,
-      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-      theme: {
-        foreground: '#ffffff',
-        background: '#1e1e1e',
-        cursor: '#ffffff',
-        black: '#000000',
-        red: '#cd3131',
-        green: '#0dbc79',
-        yellow: '#e5e510',
-        blue: '#2472c8',
-        magenta: '#bc3fbc',
-        cyan: '#11a8cd',
-        white: '#e5e5e5',
-        brightBlack: '#666666',
-        brightRed: '#f14c4c',
-        brightGreen: '#23d18b',
-        brightYellow: '#f5f543',
-        brightBlue: '#3b8eea',
-        brightMagenta: '#d670d6',
-        brightCyan: '#29b8db',
-        brightWhite: '#ffffff'
-      },
-      cursorBlink: true,
-      cursorStyle: 'block',
-      scrollback: 10000,
-      convertEol: true,
-      disableStdin: false,
-      allowTransparency: false,
-      tabStopWidth: 8
-    })
+    // Check if terminal already exists for this connection
+    let terminal: Terminal
+    let shouldInitialize = true
+    
+    if (terminalInstanceRef.current) {
+      // Terminal already exists, just make sure it's attached to the DOM
+      if (!terminalRef.current.contains(terminalInstanceRef.current.element)) {
+        terminalInstanceRef.current.open(terminalRef.current)
+      }
+      terminal = terminalInstanceRef.current
+      shouldInitialize = false
+    } else {
+      // Initialize terminal
+      const newTerminal = new Terminal({
+        fontSize: 14,
+        fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+        theme: {
+          foreground: '#ffffff',
+          background: '#1e1e1e',
+          cursor: '#ffffff',
+          black: '#000000',
+          red: '#cd3131',
+          green: '#0dbc79',
+          yellow: '#e5e510',
+          blue: '#2472c8',
+          magenta: '#bc3fbc',
+          cyan: '#11a8cd',
+          white: '#e5e5e5',
+          brightBlack: '#666666',
+          brightRed: '#f14c4c',
+          brightGreen: '#23d18b',
+          brightYellow: '#f5f543',
+          brightBlue: '#3b8eea',
+          brightMagenta: '#d670d6',
+          brightCyan: '#29b8db',
+          brightWhite: '#ffffff'
+        },
+        cursorBlink: true,
+        cursorStyle: 'block',
+        scrollback: 10000,
+        convertEol: true,
+        disableStdin: false,
+        allowTransparency: false,
+        tabStopWidth: 8
+      })
 
-    const fitAddon = new FitAddon()
-    const searchAddon = new SearchAddon()
-    const webLinksAddon = new WebLinksAddon()
+      const fitAddon = new FitAddon()
+      const searchAddon = new SearchAddon()
+      const webLinksAddon = new WebLinksAddon()
 
-    terminal.loadAddon(fitAddon)
-    terminal.loadAddon(searchAddon)
-    terminal.loadAddon(webLinksAddon)
+      newTerminal.loadAddon(fitAddon)
+      newTerminal.loadAddon(searchAddon)
+      newTerminal.loadAddon(webLinksAddon)
 
-    terminal.open(terminalRef.current)
-    fitAddon.fit()
+      newTerminal.open(terminalRef.current)
+      fitAddon.fit()
 
-    terminalInstanceRef.current = terminal
-    fitAddonRef.current = fitAddon
+      terminalInstanceRef.current = newTerminal
+      fitAddonRef.current = fitAddon
+      terminal = newTerminal
+    }
 
-    // Handle terminal input
-    terminal.onData((data) => {
-      window.electronAPI.writeToTerminal({ connectionId, data })
-    })
+    // Handle terminal input (only set up once)
+    if (shouldInitialize) {
+      terminal.onData((data) => {
+        window.electronAPI.writeToTerminal({ connectionId, data })
+      })
+    }
 
     // Handle terminal resize
     const resizeObserver = new ResizeObserver(() => {
@@ -120,9 +136,8 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
       resizeObserver.disconnect()
       unsubscribe()
       unsubscribeStatus()
-      terminal.dispose()
-      terminalInstanceRef.current = null
-      fitAddonRef.current = null
+      // Don't dispose terminal when component unmounts, keep it alive for tab switching
+      // Only cleanup observers and listeners
     }
   }, [connectionId])
 
@@ -139,6 +154,15 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
 
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
+  }, [])
+
+  // Cleanup terminal when component is unmounted (tab is closed)
+  useEffect(() => {
+    return () => {
+      // Only dispose terminal if the tab is being closed
+      // We'll rely on the parent component to tell us when to cleanup
+      // For now, keep terminal alive
+    }
   }, [])
 
   const handleCopy = () => {

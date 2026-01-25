@@ -13898,51 +13898,64 @@ function TerminalViewComponent({ connectionId, connection }) {
   const [isConnected, setIsConnected] = reactExports.useState(false);
   reactExports.useEffect(() => {
     if (!terminalRef.current) return;
-    const terminal = new xtermExports.Terminal({
-      fontSize: 14,
-      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-      theme: {
-        foreground: "#ffffff",
-        background: "#1e1e1e",
-        cursor: "#ffffff",
-        black: "#000000",
-        red: "#cd3131",
-        green: "#0dbc79",
-        yellow: "#e5e510",
-        blue: "#2472c8",
-        magenta: "#bc3fbc",
-        cyan: "#11a8cd",
-        white: "#e5e5e5",
-        brightBlack: "#666666",
-        brightRed: "#f14c4c",
-        brightGreen: "#23d18b",
-        brightYellow: "#f5f543",
-        brightBlue: "#3b8eea",
-        brightMagenta: "#d670d6",
-        brightCyan: "#29b8db",
-        brightWhite: "#ffffff"
-      },
-      cursorBlink: true,
-      cursorStyle: "block",
-      scrollback: 1e4,
-      convertEol: true,
-      disableStdin: false,
-      allowTransparency: false,
-      tabStopWidth: 8
-    });
-    const fitAddon = new addonFitExports.FitAddon();
-    const searchAddon = new addonSearchExports.SearchAddon();
-    const webLinksAddon = new addonWebLinksExports.WebLinksAddon();
-    terminal.loadAddon(fitAddon);
-    terminal.loadAddon(searchAddon);
-    terminal.loadAddon(webLinksAddon);
-    terminal.open(terminalRef.current);
-    fitAddon.fit();
-    terminalInstanceRef.current = terminal;
-    fitAddonRef.current = fitAddon;
-    terminal.onData((data) => {
-      window.electronAPI.writeToTerminal({ connectionId, data });
-    });
+    let terminal;
+    let shouldInitialize = true;
+    if (terminalInstanceRef.current) {
+      if (!terminalRef.current.contains(terminalInstanceRef.current.element)) {
+        terminalInstanceRef.current.open(terminalRef.current);
+      }
+      terminal = terminalInstanceRef.current;
+      shouldInitialize = false;
+    } else {
+      const newTerminal = new xtermExports.Terminal({
+        fontSize: 14,
+        fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+        theme: {
+          foreground: "#ffffff",
+          background: "#1e1e1e",
+          cursor: "#ffffff",
+          black: "#000000",
+          red: "#cd3131",
+          green: "#0dbc79",
+          yellow: "#e5e510",
+          blue: "#2472c8",
+          magenta: "#bc3fbc",
+          cyan: "#11a8cd",
+          white: "#e5e5e5",
+          brightBlack: "#666666",
+          brightRed: "#f14c4c",
+          brightGreen: "#23d18b",
+          brightYellow: "#f5f543",
+          brightBlue: "#3b8eea",
+          brightMagenta: "#d670d6",
+          brightCyan: "#29b8db",
+          brightWhite: "#ffffff"
+        },
+        cursorBlink: true,
+        cursorStyle: "block",
+        scrollback: 1e4,
+        convertEol: true,
+        disableStdin: false,
+        allowTransparency: false,
+        tabStopWidth: 8
+      });
+      const fitAddon = new addonFitExports.FitAddon();
+      const searchAddon = new addonSearchExports.SearchAddon();
+      const webLinksAddon = new addonWebLinksExports.WebLinksAddon();
+      newTerminal.loadAddon(fitAddon);
+      newTerminal.loadAddon(searchAddon);
+      newTerminal.loadAddon(webLinksAddon);
+      newTerminal.open(terminalRef.current);
+      fitAddon.fit();
+      terminalInstanceRef.current = newTerminal;
+      fitAddonRef.current = fitAddon;
+      terminal = newTerminal;
+    }
+    if (shouldInitialize) {
+      terminal.onData((data) => {
+        window.electronAPI.writeToTerminal({ connectionId, data });
+      });
+    }
     const resizeObserver = new ResizeObserver(() => {
       if (fitAddonRef.current) {
         try {
@@ -13985,9 +13998,6 @@ function TerminalViewComponent({ connectionId, connection }) {
       resizeObserver.disconnect();
       unsubscribe();
       unsubscribeStatus();
-      terminal.dispose();
-      terminalInstanceRef.current = null;
-      fitAddonRef.current = null;
     };
   }, [connectionId]);
   reactExports.useEffect(() => {
@@ -14002,6 +14012,10 @@ function TerminalViewComponent({ connectionId, connection }) {
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
+  }, []);
+  reactExports.useEffect(() => {
+    return () => {
+    };
   }, []);
   const handleCopy = () => {
     if (terminalInstanceRef.current) {
@@ -14963,7 +14977,7 @@ function AppContent() {
           onClick: () => setActiveTerminalTab(tab.id),
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: `w-2 h-2 rounded-full mr-2 ${tab.status === "connected" ? "bg-green-500" : tab.status === "connecting" ? "bg-yellow-500" : tab.status === "error" ? "bg-red-500" : "bg-gray-500"}` }),
-            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-sm text-gray-300 truncate flex-1", children: tab.title }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-sm text-gray-300 whitespace-nowrap overflow-hidden text-ellipsis flex-1", children: tab.title }),
             /* @__PURE__ */ jsxRuntimeExports.jsx(
               "button",
               {
@@ -15040,7 +15054,7 @@ function AppContent() {
             " 台主机"
           ] })
         ] }) }),
-        activeTab === "terminal" && activeTerminalTab && /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "h-full flex flex-col", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `h-full flex flex-col ${activeTab === "terminal" && activeTerminalTab ? "block" : "hidden"}`, children: [
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "bg-gray-800 border-b border-gray-700 px-4 py-2 flex items-center justify-between", children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "flex items-center space-x-3", children: [
               /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: `w-3 h-3 rounded-full ${getActiveConnection()?.status === "connected" ? "bg-green-500" : getActiveConnection()?.status === "connecting" ? "bg-yellow-500" : getActiveConnection()?.status === "error" ? "bg-red-500" : "bg-gray-500"}` }),
@@ -15056,10 +15070,10 @@ function AppContent() {
             ] }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-xs text-gray-500", children: getActiveConnection()?.status === "connected" ? "已连接" : getActiveConnection()?.status === "connecting" ? "连接中" : getActiveConnection()?.status === "error" ? "连接错误" : "已断开" })
           ] }),
-          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex-1", children: terminalTabs.map((tab) => /* @__PURE__ */ jsxRuntimeExports.jsx(
+          /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex-1 relative", children: terminalTabs.map((tab) => /* @__PURE__ */ jsxRuntimeExports.jsx(
             "div",
             {
-              className: `h-full ${activeTerminalTab === tab.id ? "block" : "hidden"}`,
+              className: `absolute inset-0 ${activeTerminalTab === tab.id ? "block" : "hidden"}`,
               children: /* @__PURE__ */ jsxRuntimeExports.jsx(
                 TerminalView,
                 {
@@ -15071,7 +15085,7 @@ function AppContent() {
             tab.id
           )) })
         ] }),
-        activeTab === "terminal" && !activeTerminalTab && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "h-full flex items-center justify-center text-gray-500", children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-center", children: [
+        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: `h-full flex items-center justify-center text-gray-500 ${activeTab === "terminal" && !activeTerminalTab ? "block" : "hidden"}`, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "text-center", children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "text-4xl mb-4", children: "🔌" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { className: "text-xl font-medium mb-2", children: "无活动终端" }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-gray-400", children: "请从主机管理连接一个主机" })
