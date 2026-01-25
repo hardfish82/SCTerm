@@ -250,37 +250,8 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
 
   return (
     <div className="h-full flex flex-col">
-      {/* Terminal Toolbar - Simplified */}
-      <div className="bg-gray-800 border-b border-gray-700 px-4 py-2">
-        <div className="flex items-center space-x-2">
-          <div className={`w-3 h-3 rounded-full ${isConnected ? 'bg-green-500' : 'bg-red-500'}`} />
-            <span className="text-sm text-gray-300">
-              {connection ? `连接: ${connection.id.slice(0, 8)}...` : '加载中'}
-            </span>
-            <span className="text-sm text-gray-500">
-              {isConnected ? '已连接' : '已断开'}
-            </span>
-        </div>
-      </div>
-
-      {/* Terminal Container */}
+      {/* Terminal Container - Full screen, no status bars */}
       <div ref={terminalRef} className="terminal-container flex-1" />
-      
-      {/* Status Bar */}
-      <div className="bg-gray-800 border-t border-gray-700 px-4 py-1 text-xs text-gray-400">
-        <div className="flex items-center justify-between">
-           <div>
-              SSH 终端 • {connectionId.slice(0, 8)}...
-           </div>
-          <div>
-            {terminalInstanceRef.current && (
-              <span>
-                {terminalInstanceRef.current.cols}×{terminalInstanceRef.current.rows}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
     </div>
   )
 }

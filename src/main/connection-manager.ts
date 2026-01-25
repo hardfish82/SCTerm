@@ -113,6 +113,7 @@ export class ConnectionManager extends EventEmitter {
               })
             })
 
+            console.log(`Connection ${connectionId} connected successfully`)
             this.emit('connection:status', { connectionId, status: 'connected' })
             resolve()
           })

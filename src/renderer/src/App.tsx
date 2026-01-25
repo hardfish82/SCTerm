@@ -59,6 +59,12 @@ function AppContent(): React.ReactElement {
     try {
       const connections = await window.electronAPI.listConnections()
       setConnections(connections)
+      
+      // 同步标签页状态
+      setTerminalTabs(prev => prev.map(tab => {
+        const connection = connections.find(c => c.id === tab.connectionId)
+        return connection ? { ...tab, status: connection.status } : tab
+      }))
     } catch (error) {
       console.error('Failed to load connections:', error)
     }
@@ -140,19 +146,22 @@ function AppContent(): React.ReactElement {
       if (!host) return
       
       const connection = await window.electronAPI.createConnection({ hostId })
-      await window.electronAPI.connect(connection.id)
       
+      // 创建标签页时使用连接的实际状态，而不是硬编码为'connecting'
       const newTab: TerminalTab = {
         id: `tab-${Date.now()}`,
         connectionId: connection.id,
         title: `${host.name} (${host.host})`,
         hostName: host.name,
-        status: 'connecting'
+        status: connection.status || 'connecting'
       }
       
       setTerminalTabs(prev => [...prev, newTab])
       setActiveTerminalTab(newTab.id)
       setActiveTab('terminal')
+      
+      // 开始连接
+      await window.electronAPI.connect(connection.id)
     } catch (error) {
       console.error('Failed to connect:', error)
     }
@@ -213,6 +222,7 @@ function AppContent(): React.ReactElement {
     init()
     
     const unsubscribe = window.electronAPI.onConnectionStatus((data) => {
+      console.log('Connection status update:', data)
       loadConnections()
       setTerminalTabs(prev => prev.map(tab => 
         tab.connectionId === data.connectionId ? { ...tab, status: data.status } : tab
@@ -380,34 +390,7 @@ function AppContent(): React.ReactElement {
           
           {/* 终端视图 - 始终保持挂载，只是隐藏/显示 */}
           <div className={`h-full flex flex-col ${activeTab === 'terminal' && activeTerminalTab ? 'block' : 'hidden'}`}>
-            {/* 终端工具栏 */}
-            <div className="bg-gray-800 border-b border-gray-700 px-4 py-2 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className={`w-3 h-3 rounded-full ${
-                  getActiveConnection()?.status === 'connected' ? 'bg-green-500' :
-                  getActiveConnection()?.status === 'connecting' ? 'bg-yellow-500' :
-                  getActiveConnection()?.status === 'error' ? 'bg-red-500' : 'bg-gray-500'
-                }`} />
-                <span className="text-sm text-gray-300">
-                  {terminalTabs.find(t => t.id === activeTerminalTab)?.hostName}
-                </span>
-                {getActiveConnection()?.status === 'error' && (
-                  <button
-                    className="px-3 py-1 text-xs bg-primary-600 hover:bg-primary-700 rounded text-white"
-                    onClick={() => handleReconnectTerminalTab(activeTerminalTab)}
-                  >
-                    重连
-                  </button>
-                )}
-              </div>
-              <div className="text-xs text-gray-500">
-                {getActiveConnection()?.status === 'connected' ? '已连接' :
-                 getActiveConnection()?.status === 'connecting' ? '连接中' :
-                 getActiveConnection()?.status === 'error' ? '连接错误' : '已断开'}
-              </div>
-            </div>
-            
-            {/* 终端视图容器 */}
+            {/* 终端视图容器 - 没有工具栏，状态显示在标签页上 */}
             <div className="flex-1 relative">
               {terminalTabs.map(tab => (
                 <div
@@ -445,23 +428,18 @@ function AppContent(): React.ReactElement {
         </div>
       </main>
 
-      {/* Status Bar */}
+       {/* Status Bar - Simplified */}
       <footer className="bg-gray-800 border-t border-gray-700 px-6 py-2 text-sm text-gray-400">
         <div className="flex items-center justify-between">
           <div>
-            {activeTab === 'terminal' && activeTerminalTab && (
-              <span>
-                {terminalTabs.find(t => t.id === activeTerminalTab)?.hostName} • 
-                {getActiveConnection()?.status === 'connected' ? ' 已连接' :
-                 getActiveConnection()?.status === 'connecting' ? ' 连接中' :
-                 getActiveConnection()?.status === 'error' ? ' 错误' : ' 已断开'}
-              </span>
-            )}
             {activeTab === 'settings' && (
               <span>设置</span>
             )}
             {activeTab === 'hosts' && (
               <span>主机管理</span>
+            )}
+            {activeTab === 'terminal' && (
+              <span>终端</span>
             )}
           </div>
           <div className="flex items-center space-x-4">
