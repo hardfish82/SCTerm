@@ -8,15 +8,17 @@ import '@xterm/xterm/css/xterm.css'
 
 interface TerminalViewProps {
   connectionId: string
-  connection: ConnectionInstance | undefined
+  connection?: ConnectionInstance
 }
 
-function TerminalViewComponent({ connectionId, connection }: TerminalViewProps): React.ReactElement {
+function TerminalViewComponent({
+  connectionId,
+  connection
+}: TerminalViewProps): React.ReactElement {
   const terminalRef = useRef<HTMLDivElement>(null)
   const terminalInstanceRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
   const searchAddonRef = useRef<SearchAddon | null>(null)
-  const [isConnected, setIsConnected] = useState(false)
 
   useEffect(() => {
     if (!terminalRef.current) return
@@ -24,7 +26,7 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
     // Check if terminal already exists for this connection
     let terminal: Terminal
     let shouldInitialize = true
-    
+
     if (terminalInstanceRef.current) {
       // Terminal already exists, just make sure it's attached to the DOM
       if (!terminalRef.current.contains(terminalInstanceRef.current.element)) {
@@ -109,30 +111,34 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
     }
 
     // Listen for terminal data
-    const unsubscribe = window.electronAPI.onTerminalData((data: { connectionId: string; data: { data: string; type: 'stdout' | 'stderr' } }) => {
-      if (data.connectionId === connectionId && terminalInstanceRef.current) {
-        const { data: terminalData, type } = data.data
-        
-        if (type === 'stdout') {
-          terminalInstanceRef.current.write(terminalData)
-        } else if (type === 'stderr') {
-          terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
+    const unsubscribe = window.electronAPI.onTerminalData(
+      (data: { connectionId: string; data: { data: string; type: 'stdout' | 'stderr' } }) => {
+        if (data.connectionId === connectionId && terminalInstanceRef.current) {
+          const { data: terminalData, type } = data.data
+
+          if (type === 'stdout') {
+            terminalInstanceRef.current.write(terminalData)
+          } else if (type === 'stderr') {
+            terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
+          }
         }
       }
-    })
+    )
 
     // Listen for connection status
-    const unsubscribeStatus = window.electronAPI.onConnectionStatus((data: { connectionId: string; status: ConnectionInstance['status'] }) => {
-      if (data.connectionId === connectionId) {
-        setIsConnected(data.status === 'connected')
-        
-        if (data.status === 'disconnected' && terminalInstanceRef.current) {
-           terminalInstanceRef.current.write(`\r\n\x1b[31m[连接已断开]\x1b[0m\r\n`)
-        } else if (data.status === 'error' && terminalInstanceRef.current) {
-           terminalInstanceRef.current.write(`\r\n\x1b[31m[错误: ${data.error}]\x1b[0m\r\n`)
+    const unsubscribeStatus = window.electronAPI.onConnectionStatus(
+      (data: { connectionId: string; status: ConnectionInstance['status'] }) => {
+        if (data.connectionId === connectionId) {
+          setIsConnected(data.status === 'connected')
+
+          if (data.status === 'disconnected' && terminalInstanceRef.current) {
+            terminalInstanceRef.current.write(`\r\n\x1b[31m[连接已断开]\x1b[0m\r\n`)
+          } else if (data.status === 'error' && terminalInstanceRef.current) {
+            terminalInstanceRef.current.write(`\r\n\x1b[31m[错误: ${data.error}]\x1b[0m\r\n`)
+          }
         }
       }
-    })
+    )
 
     return () => {
       resizeObserver.disconnect()
@@ -175,19 +181,19 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
         e.preventDefault()
         handleCopy()
       }
-      
+
       // Ctrl/Cmd + V: Paste
       if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
         e.preventDefault()
         handlePaste()
       }
-      
+
       // Ctrl/Cmd + K: Clear terminal
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault()
         handleClear()
       }
-      
+
       // Ctrl/Cmd + F: Find/Search
       if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
         e.preventDefault()
@@ -233,7 +239,7 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
       if (searchTerm) {
         // Activate search in terminal
         searchAddonRef.current.findNext(searchTerm)
-        
+
         // Show a subtle notification instead of alert
         if (terminalInstanceRef.current) {
           terminalInstanceRef.current.write(`\r\n\x1b[33m[搜索: "${searchTerm}"]\x1b[0m\r\n`)
@@ -243,7 +249,9 @@ function TerminalViewComponent({ connectionId, connection }: TerminalViewProps):
       // Fallback if search addon not available
       const searchTerm = prompt('搜索终端内容')
       if (searchTerm) {
-        terminalInstanceRef.current.write(`\r\n\x1b[33m[搜索功能未完全启用: "${searchTerm}"]\x1b[0m\r\n`)
+        terminalInstanceRef.current.write(
+          `\r\n\x1b[33m[搜索功能未完全启用: "${searchTerm}"]\x1b[0m\r\n`
+        )
       }
     }
   }

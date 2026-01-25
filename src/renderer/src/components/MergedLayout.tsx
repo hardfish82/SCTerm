@@ -1,0 +1,340 @@
+import React, { useState, useCallback, useEffect } from 'react'
+import { HostManager } from './HostManager'
+import { TerminalView } from './TerminalView'
+import { SettingsPanel } from './SettingsPanel'
+import {
+  HostConfig,
+  ConnectionInstance,
+  TerminalConfig,
+  ShortcutConfig,
+  AppConfig
+} from '../../../shared/types'
+
+interface MergedLayoutProps {
+  hosts: HostConfig[]
+  connections: ConnectionInstance[]
+  terminalTabs: TerminalTab[]
+  activeTerminalTab: string | null
+  terminalConfig: TerminalConfig | null
+  shortcuts: ShortcutConfig[]
+  appConfig: AppConfig | null
+  isLoading: boolean
+  onCloseTerminalTab: (tabId: string) => void
+  onReconnectTerminalTab: (tabId: string) => void
+  onSwitchTerminalTab: (tabId: string) => void
+  onNextTerminalTab: () => void
+  onCreateHost: (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => void
+  onUpdateHost: (hostData: HostConfig) => void
+  onDeleteHost: (hostId: string) => void
+  onConnect: (hostId: string) => void
+  onRefreshHosts: () => void
+  onUpdateTerminalConfig: (config: Partial<TerminalConfig>) => void
+  onUpdateShortcuts: (shortcuts: ShortcutConfig[]) => void
+  onUpdateAppConfig: (config: Partial<AppConfig>) => void
+}
+
+interface TerminalTab {
+  id: string
+  connectionId: string
+  title: string
+  hostName: string
+  status: ConnectionInstance['status']
+}
+
+function MergedLayoutComponent({
+  hosts,
+  connections,
+  terminalTabs,
+  activeTerminalTab,
+  terminalConfig,
+  shortcuts,
+  appConfig,
+  isLoading,
+  onCloseTerminalTab,
+  onReconnectTerminalTab,
+  onSwitchTerminalTab,
+  onNextTerminalTab,
+  onCreateHost,
+  onUpdateHost,
+  onDeleteHost,
+  onConnect,
+  onRefreshHosts,
+  onUpdateTerminalConfig,
+  onUpdateShortcuts,
+  onUpdateAppConfig
+}: MergedLayoutProps): React.ReactElement {
+  const [isHostManagerOpen, setIsHostManagerOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+
+  // 获取当前活动连接
+  const getActiveConnection = () => {
+    if (!activeTerminalTab) return null
+    const tab = terminalTabs.find((t) => t.id === activeTerminalTab)
+    if (!tab) return null
+    return connections.find((c) => c.id === tab.connectionId)
+  }
+
+  // 处理连接主机
+  const handleConnectHost = useCallback(
+    (hostId: string) => {
+      onConnect(hostId)
+      setIsHostManagerOpen(false)
+    },
+    [onConnect]
+  )
+
+  // 处理键盘快捷键
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl/Cmd + H: 切换主机管理器
+      if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
+        e.preventDefault()
+        setIsHostManagerOpen((prev) => !prev)
+      }
+
+      // Ctrl/Cmd + ,: 打开设置
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        e.preventDefault()
+        setIsSettingsOpen(true)
+      }
+
+      // Ctrl/Cmd + R: 重新连接当前终端
+      if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTerminalTab) {
+        e.preventDefault()
+        onReconnectTerminalTab(activeTerminalTab)
+      }
+
+      // Ctrl/Cmd + W: 关闭当前终端标签页
+      if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
+        e.preventDefault()
+        onCloseTerminalTab(activeTerminalTab)
+      }
+
+      // Ctrl/Cmd + Tab: 切换终端标签页
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
+        e.preventDefault()
+        onNextTerminalTab()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [
+    activeTerminalTab,
+    terminalTabs,
+    onReconnectTerminalTab,
+    onCloseTerminalTab,
+    onNextTerminalTab
+  ])
+
+  if (isLoading) {
+    return (
+      <div className="h-screen flex items-center justify-center bg-gray-900">
+        <div className="text-center">
+          <div className="w-16 h-16 bg-primary-600 rounded-lg flex items-center justify-center mx-auto mb-4">
+            <span className="text-white font-bold text-2xl">S</span>
+          </div>
+          <h1 className="text-2xl font-bold text-white mb-2">SCTerm</h1>
+          <p className="text-gray-400">加载中...</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="h-screen flex flex-col bg-gray-900">
+      {/* Header */}
+      <header className="bg-gray-800 border-b border-gray-700 px-6 py-3">
+        <div className="flex items-center justify-between min-h-12">
+          <div className="flex items-center space-x-3 flex-shrink-0">
+            <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center">
+              <span className="text-white font-bold">S</span>
+            </div>
+            <h1 className="text-xl font-bold text-white">SCTerm</h1>
+          </div>
+
+          {/* 终端标签页导航 */}
+          {terminalTabs.length > 0 && (
+            <div className="flex-1 mx-4 min-w-0 relative">
+              <div className="flex space-x-1 overflow-x-auto scrollbar-hide">
+                {terminalTabs.map((tab) => (
+                  <div
+                    key={tab.id}
+                    className={`flex items-center px-3 py-2 rounded-t-lg border-t border-x border-gray-700 transition-colors flex-shrink-0 ${
+                      activeTerminalTab === tab.id
+                        ? 'bg-gray-900 border-b-0'
+                        : 'bg-gray-800 hover:bg-gray-700 cursor-pointer'
+                    }`}
+                    style={{
+                      maxWidth: '180px',
+                      minWidth: '100px',
+                      flex: '0 0 auto'
+                    }}
+                    onClick={() => onSwitchTerminalTab(tab.id)}
+                  >
+                    <div
+                      className={`w-2 h-2 rounded-full mr-2 flex-shrink-0 ${
+                        tab.status === 'connected'
+                          ? 'bg-green-500'
+                          : tab.status === 'connecting'
+                            ? 'bg-yellow-500'
+                            : tab.status === 'error'
+                              ? 'bg-red-500'
+                              : 'bg-gray-500'
+                      }`}
+                    />
+                    <span className="text-xs text-gray-300 whitespace-nowrap overflow-hidden text-ellipsis flex-1 min-w-0">
+                      {tab.title}
+                    </span>
+                    <button
+                      className="ml-1 text-gray-400 hover:text-white flex-shrink-0 text-xs"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onCloseTerminalTab(tab.id)
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {/* 滚动阴影指示器 */}
+              <div className="absolute right-0 top-0 bottom-0 w-4 bg-gradient-to-l from-gray-800 to-transparent pointer-events-none"></div>
+            </div>
+          )}
+
+          <nav className="flex space-x-2 flex-shrink-0">
+            <button
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors text-sm ${
+                isHostManagerOpen
+                  ? 'bg-primary-600 text-white'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
+              }`}
+              onClick={() => setIsHostManagerOpen(!isHostManagerOpen)}
+            >
+              主机管理
+            </button>
+            <button
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors text-sm ${
+                isSettingsOpen
+                  ? 'bg-primary-600 text-white'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
+              }`}
+              onClick={() => setIsSettingsOpen(!isSettingsOpen)}
+            >
+              设置
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 flex overflow-hidden">
+        {/* 左侧内容区域 - 始终显示终端 */}
+        <div className="flex-1 overflow-hidden">
+          {/* 终端视图 - 始终保持挂载 */}
+          <div className="h-full flex flex-col">
+            {/* 终端视图容器 */}
+            <div className="flex-1 relative">
+              {terminalTabs.map((tab) => (
+                <div
+                  key={tab.id}
+                  className={`absolute inset-0 ${activeTerminalTab === tab.id ? 'block' : 'hidden'}`}
+                >
+                  <TerminalView
+                    connectionId={tab.connectionId}
+                    connection={connections.find((c) => c.id === tab.connectionId)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 无活动终端时的显示 */}
+          {terminalTabs.length === 0 && (
+            <div className="h-full flex items-center justify-center text-gray-500">
+              <div className="text-center">
+                <div className="text-4xl mb-4">🔌</div>
+                <h3 className="text-xl font-medium mb-2">无活动终端</h3>
+                <p className="text-gray-400">点击"主机管理"按钮连接一个主机</p>
+                <button
+                  className="mt-4 px-4 py-2 bg-primary-600 hover:bg-primary-700 rounded text-white"
+                  onClick={() => setIsHostManagerOpen(true)}
+                >
+                  打开主机管理
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 右侧主机管理侧边栏弹窗 */}
+        {isHostManagerOpen && (
+          <div className="w-80 border-l border-gray-700 overflow-y-auto bg-gray-900">
+            <HostManager
+              hosts={hosts}
+              onCreateHost={onCreateHost}
+              onUpdateHost={onUpdateHost}
+              onDeleteHost={onDeleteHost}
+              onConnect={handleConnectHost}
+              onRefresh={onRefreshHosts}
+            />
+          </div>
+        )}
+      </main>
+
+      {/* 设置面板模态框 */}
+      {isSettingsOpen && terminalConfig && appConfig && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-gray-800 rounded-lg w-full max-w-4xl max-h-[90vh] overflow-y-auto m-4">
+            <div className="p-4 border-b border-gray-700">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-medium text-white">设置</h3>
+                <button
+                  className="text-gray-400 hover:text-white"
+                  onClick={() => setIsSettingsOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4">
+              <SettingsPanel
+                terminalConfig={terminalConfig}
+                shortcuts={shortcuts}
+                appConfig={appConfig}
+                onUpdateTerminalConfig={onUpdateTerminalConfig}
+                onUpdateShortcuts={onUpdateShortcuts}
+                onUpdateAppConfig={onUpdateAppConfig}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Status Bar */}
+      <footer className="bg-gray-800 border-t border-gray-700 px-6 py-2 text-sm text-gray-400">
+        <div className="flex items-center justify-between">
+          <div>
+            {isHostManagerOpen && <span>主机管理</span>}
+            {isSettingsOpen && <span>设置</span>}
+            {!isHostManagerOpen && !isSettingsOpen && <span>终端</span>}
+          </div>
+          <div className="flex items-center space-x-4">
+            <span>主机: {hosts.length}</span>
+            <span>连接: {connections.filter((c) => c.status === 'connected').length}</span>
+            <span>标签页: {terminalTabs.length}</span>
+            {activeTerminalTab && (
+              <span className="text-green-500">
+                {getActiveConnection()?.status === 'connected' ? '已连接' : '连接中...'}
+              </span>
+            )}
+          </div>
+        </div>
+      </footer>
+    </div>
+  )
+}
+
+export const MergedLayout = React.memo(MergedLayoutComponent)

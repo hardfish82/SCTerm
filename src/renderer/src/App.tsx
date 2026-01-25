@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { HostManager } from './components/HostManager'
-import { TerminalView } from './components/TerminalView'
-import { SettingsPanel } from './components/SettingsPanel'
-import { HostConfig, ConnectionInstance, TerminalConfig, ShortcutConfig, AppConfig } from '../../shared/types'
+import { MergedLayout } from './components/MergedLayout'
+import {
+  HostConfig,
+  ConnectionInstance,
+  TerminalConfig,
+  ShortcutConfig,
+  AppConfig
+} from '../../shared/types'
 
 // 定义终端标签页类型
 interface TerminalTab {
@@ -17,7 +21,9 @@ declare global {
   interface Window {
     electronAPI: {
       listHosts: () => Promise<HostConfig[]>
-      createHost: (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => Promise<void>
+      createHost: (
+        hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>
+      ) => Promise<void>
       updateHost: (hostData: HostConfig) => Promise<void>
       deleteHost: (hostId: string) => Promise<void>
       listConnections: () => Promise<ConnectionInstance[]>
@@ -26,16 +32,22 @@ declare global {
       disconnect: (connectionId: string) => Promise<void>
       getConfig: () => Promise<AppConfig>
       updateConfig: (config: Partial<AppConfig>) => Promise<void>
-      onConnectionStatus: (callback: (data: { connectionId: string; status: ConnectionInstance['status'] }) => void) => () => void
+      onConnectionStatus: (
+        callback: (data: { connectionId: string; status: ConnectionInstance['status'] }) => void
+      ) => () => void
       writeToTerminal: (connectionId: string, data: string) => Promise<void>
       resizeTerminal: (connectionId: string, cols: number, rows: number) => Promise<void>
-      onTerminalData: (callback: (data: { connectionId: string; data: { data: string; type: 'stdout' | 'stderr' } }) => void) => () => void
+      onTerminalData: (
+        callback: (data: {
+          connectionId: string
+          data: { data: string; type: 'stdout' | 'stderr' }
+        }) => void
+      ) => () => void
     }
   }
 }
 
 function AppContent(): React.ReactElement {
-  const [activeTab, setActiveTab] = useState<'hosts' | 'terminal' | 'settings'>('hosts')
   const [hosts, setHosts] = useState<HostConfig[]>([])
   const [connections, setConnections] = useState<ConnectionInstance[]>([])
   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([])
@@ -59,12 +71,14 @@ function AppContent(): React.ReactElement {
     try {
       const connections = await window.electronAPI.listConnections()
       setConnections(connections)
-      
+
       // 同步标签页状态
-      setTerminalTabs(prev => prev.map(tab => {
-        const connection = connections.find(c => c.id === tab.connectionId)
-        return connection ? { ...tab, status: connection.status } : tab
-      }))
+      setTerminalTabs((prev) =>
+        prev.map((tab) => {
+          const connection = connections.find((c) => c.id === tab.connectionId)
+          return connection ? { ...tab, status: connection.status } : tab
+        })
+      )
     } catch (error) {
       console.error('Failed to load connections:', error)
     }
@@ -82,95 +96,115 @@ function AppContent(): React.ReactElement {
   }, [])
 
   // 标签页管理函数
-  const handleCloseTerminalTab = useCallback((tabId: string) => {
-    const tab = terminalTabs.find(t => t.id === tabId)
-    if (tab) {
-      window.electronAPI.disconnect(tab.connectionId).catch(console.error)
-    }
-    
-    setTerminalTabs(prev => prev.filter(t => t.id !== tabId))
-    
-    if (activeTerminalTab === tabId) {
-      const remainingTabs = terminalTabs.filter(t => t.id !== tabId)
-      if (remainingTabs.length > 0) {
-        setActiveTerminalTab(remainingTabs[0].id)
-      } else {
-        setActiveTerminalTab(null)
-        setActiveTab('hosts')
+  const handleCloseTerminalTab = useCallback(
+    (tabId: string) => {
+      const tab = terminalTabs.find((t) => t.id === tabId)
+      if (tab) {
+        window.electronAPI.disconnect(tab.connectionId).catch(console.error)
       }
-    }
-  }, [terminalTabs, activeTerminalTab])
 
-  const handleReconnectTerminalTab = useCallback(async (tabId: string) => {
-    const tab = terminalTabs.find(t => t.id === tabId)
-    if (!tab) return
-    
-    try {
-      await window.electronAPI.connect(tab.connectionId)
-    } catch (error) {
-      console.error('Failed to reconnect:', error)
-    }
-  }, [terminalTabs])
+      setTerminalTabs((prev) => prev.filter((t) => t.id !== tabId))
+
+      if (activeTerminalTab === tabId) {
+        const remainingTabs = terminalTabs.filter((t) => t.id !== tabId)
+        if (remainingTabs.length > 0) {
+          setActiveTerminalTab(remainingTabs[0].id)
+        } else {
+          setActiveTerminalTab(null)
+        }
+      }
+    },
+    [terminalTabs, activeTerminalTab]
+  )
+
+  const handleReconnectTerminalTab = useCallback(
+    async (tabId: string) => {
+      const tab = terminalTabs.find((t) => t.id === tabId)
+      if (!tab) return
+
+      try {
+        await window.electronAPI.connect(tab.connectionId)
+      } catch (error) {
+        console.error('Failed to reconnect:', error)
+      }
+    },
+    [terminalTabs]
+  )
 
   // 主机管理函数
-  const handleCreateHost = useCallback(async (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => {
-    try {
-      await window.electronAPI.createHost(hostData)
-      await loadHosts()
-    } catch (error) {
-      console.error('Failed to create host:', error)
-    }
-  }, [loadHosts])
-
-  const handleUpdateHost = useCallback(async (hostData: HostConfig) => {
-    try {
-      await window.electronAPI.updateHost(hostData)
-      await loadHosts()
-    } catch (error) {
-      console.error('Failed to update host:', error)
-    }
-  }, [loadHosts])
-
-  const handleDeleteHost = useCallback(async (hostId: string) => {
-    try {
-      await window.electronAPI.deleteHost(hostId)
-      await loadHosts()
-    } catch (error) {
-      console.error('Failed to delete host:', error)
-    }
-  }, [loadHosts])
-
-  const handleConnect = useCallback(async (hostId: string) => {
-    try {
-      const host = hosts.find(h => h.id === hostId)
-      if (!host) return
-      
-      const connection = await window.electronAPI.createConnection({ hostId })
-      
-      // 创建标签页时使用连接的实际状态，而不是硬编码为'connecting'
-      const newTab: TerminalTab = {
-        id: `tab-${Date.now()}`,
-        connectionId: connection.id,
-        title: `${host.name} (${host.host})`,
-        hostName: host.name,
-        status: connection.status || 'connecting'
+  const handleCreateHost = useCallback(
+    async (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => {
+      try {
+        await window.electronAPI.createHost(hostData)
+        await loadHosts()
+      } catch (error) {
+        console.error('Failed to create host:', error)
       }
-      
-      setTerminalTabs(prev => [...prev, newTab])
-      setActiveTerminalTab(newTab.id)
-      setActiveTab('terminal')
-      
-      // 开始连接
-      await window.electronAPI.connect(connection.id)
-    } catch (error) {
-      console.error('Failed to connect:', error)
-    }
-  }, [hosts])
+    },
+    [loadHosts]
+  )
+
+  const handleUpdateHost = useCallback(
+    async (hostData: HostConfig) => {
+      try {
+        await window.electronAPI.updateHost(hostData)
+        await loadHosts()
+      } catch (error) {
+        console.error('Failed to update host:', error)
+      }
+    },
+    [loadHosts]
+  )
+
+  const handleDeleteHost = useCallback(
+    async (hostId: string) => {
+      try {
+        await window.electronAPI.deleteHost(hostId)
+        await loadHosts()
+      } catch (error) {
+        console.error('Failed to delete host:', error)
+      }
+    },
+    [loadHosts]
+  )
+
+  const handleConnect = useCallback(
+    async (hostId: string) => {
+      try {
+        const host = hosts.find((h) => h.id === hostId)
+        if (!host) return
+
+        const connection = await window.electronAPI.createConnection({ hostId })
+
+        // 创建标签页时使用连接的实际状态，而不是硬编码为'connecting'
+        const newTab: TerminalTab = {
+          id: `tab-${Date.now()}`,
+          connectionId: connection.id,
+          title: `${host.name} (${host.host})`,
+          hostName: host.name,
+          status: connection.status || 'connecting'
+        }
+
+        setTerminalTabs((prev) => [...prev, newTab])
+        setActiveTerminalTab(newTab.id)
+
+        // 开始连接
+        await window.electronAPI.connect(connection.id)
+      } catch (error) {
+        console.error('Failed to connect:', error)
+      }
+    },
+    [hosts]
+  )
 
   // 配置更新函数
-  const handleUpdateTerminalConfig = async (config: TerminalConfig) => {
+  const handleUpdateTerminalConfig = async (config: Partial<TerminalConfig>) => {
     try {
-      await window.electronAPI.updateConfig({ terminal: config })
+      // 合并现有配置和新配置
+      const mergedConfig = terminalConfig
+        ? { ...terminalConfig, ...config }
+        : (config as TerminalConfig)
+      await window.electronAPI.updateConfig({ terminal: mergedConfig })
       await loadConfig()
     } catch (error) {
       console.error('Failed to update terminal config:', error)
@@ -195,18 +229,24 @@ function AppContent(): React.ReactElement {
     }
   }
 
-  // 获取当前活动连接
-  const getActiveConnection = () => {
-    if (!activeTerminalTab) return null
-    const tab = terminalTabs.find(t => t.id === activeTerminalTab)
-    if (!tab) return null
-    return connections.find(c => c.id === tab.connectionId)
-  }
+  // 处理终端标签页切换
+  const handleSwitchTerminalTab = useCallback((tabId: string) => {
+    setActiveTerminalTab(tabId)
+  }, [])
+
+  // 处理终端标签页切换快捷键
+  const handleNextTerminalTab = useCallback(() => {
+    if (terminalTabs.length > 1) {
+      const currentIndex = terminalTabs.findIndex((t) => t.id === activeTerminalTab)
+      const nextIndex = (currentIndex + 1) % terminalTabs.length
+      setActiveTerminalTab(terminalTabs[nextIndex].id)
+    }
+  }, [terminalTabs, activeTerminalTab])
 
   // 初始化
   useEffect(() => {
     console.log('AppContent mounted')
-    
+
     const init = async () => {
       try {
         await loadHosts()
@@ -218,238 +258,74 @@ function AppContent(): React.ReactElement {
         setIsLoading(false)
       }
     }
-    
+
     init()
-    
+
     const unsubscribe = window.electronAPI.onConnectionStatus((data) => {
       console.log('Connection status update:', data)
       loadConnections()
-      setTerminalTabs(prev => prev.map(tab => 
-        tab.connectionId === data.connectionId ? { ...tab, status: data.status } : tab
-      ))
+      setTerminalTabs((prev) =>
+        prev.map((tab) =>
+          tab.connectionId === data.connectionId ? { ...tab, status: data.status } : tab
+        )
+      )
     })
-    
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTab === 'terminal' && activeTerminalTab) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTerminalTab) {
         e.preventDefault()
         handleReconnectTerminalTab(activeTerminalTab)
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTab === 'terminal' && activeTerminalTab) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
         e.preventDefault()
         handleCloseTerminalTab(activeTerminalTab)
       }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && activeTab === 'terminal' && terminalTabs.length > 1) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
         e.preventDefault()
-        const currentIndex = terminalTabs.findIndex(t => t.id === activeTerminalTab)
-        const nextIndex = (currentIndex + 1) % terminalTabs.length
-        setActiveTerminalTab(terminalTabs[nextIndex].id)
+        handleNextTerminalTab()
       }
     }
-    
+
     window.addEventListener('keydown', handleKeyDown)
-    
+
     return () => {
       unsubscribe()
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [activeTab, activeTerminalTab, terminalTabs, loadHosts, loadConnections, loadConfig, handleCloseTerminalTab, handleReconnectTerminalTab])
-
-  // 加载状态
-  if (isLoading) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-gray-900">
-        <div className="text-center">
-          <div className="w-16 h-16 bg-primary-600 rounded-lg flex items-center justify-center mx-auto mb-4">
-            <span className="text-white font-bold text-2xl">S</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white mb-2">SCTerm</h1>
-          <p className="text-gray-400">加载中...</p>
-        </div>
-      </div>
-    )
-  }
+  }, [
+    activeTerminalTab,
+    terminalTabs,
+    loadHosts,
+    loadConnections,
+    loadConfig,
+    handleCloseTerminalTab,
+    handleReconnectTerminalTab,
+    handleNextTerminalTab
+  ])
 
   return (
-    <div className="h-screen flex flex-col bg-gray-900">
-      {/* Header */}
-      <header className="bg-gray-800 border-b border-gray-700 px-6 py-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold">S</span>
-            </div>
-            <h1 className="text-xl font-bold text-white">SCTerm</h1>
-          </div>
-          
-          {/* 终端标签页导航 */}
-          {activeTab === 'terminal' && terminalTabs.length > 0 && (
-            <div className="flex-1 mx-8">
-              <div className="flex space-x-1 overflow-x-auto">
-                {terminalTabs.map(tab => (
-                  <div
-                    key={tab.id}
-                    className={`flex items-center px-4 py-2 rounded-t-lg border-t border-x border-gray-700 transition-colors min-w-40 ${
-                      activeTerminalTab === tab.id
-                        ? 'bg-gray-900 border-b-0'
-                        : 'bg-gray-800 hover:bg-gray-700 cursor-pointer'
-                    }`}
-                    onClick={() => setActiveTerminalTab(tab.id)}
-                  >
-                    <div className={`w-2 h-2 rounded-full mr-2 ${
-                      tab.status === 'connected' ? 'bg-green-500' :
-                      tab.status === 'connecting' ? 'bg-yellow-500' :
-                      tab.status === 'error' ? 'bg-red-500' : 'bg-gray-500'
-                    }`} />
-                     <span className="text-sm text-gray-300 whitespace-nowrap overflow-hidden text-ellipsis flex-1">{tab.title}</span>
-                    <button
-                      className="ml-2 text-gray-400 hover:text-white"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        handleCloseTerminalTab(tab.id)
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          
-          <nav className="flex space-x-2">
-            <button
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                activeTab === 'hosts'
-                  ? 'bg-primary-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
-              }`}
-              onClick={() => setActiveTab('hosts')}
-            >
-              主机管理
-            </button>
-            <button
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                activeTab === 'terminal'
-                  ? 'bg-primary-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
-              }`}
-              onClick={() => {
-                if (terminalTabs.length > 0) {
-                  setActiveTab('terminal')
-                  if (!activeTerminalTab) {
-                    setActiveTerminalTab(terminalTabs[0].id)
-                  }
-                }
-              }}
-              disabled={terminalTabs.length === 0}
-            >
-              终端 {terminalTabs.length > 0 && `(${terminalTabs.length})`}
-            </button>
-            <button
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                activeTab === 'settings'
-                  ? 'bg-primary-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
-              }`}
-              onClick={() => setActiveTab('settings')}
-            >
-              设置
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 flex overflow-hidden">
-        {/* 左侧主机管理侧边栏 */}
-        {activeTab === 'hosts' && (
-          <div className="w-80 border-r border-gray-700 overflow-y-auto">
-            <HostManager
-              hosts={hosts}
-              onCreateHost={handleCreateHost}
-              onUpdateHost={handleUpdateHost}
-              onDeleteHost={handleDeleteHost}
-              onConnect={handleConnect}
-              onRefresh={loadHosts}
-            />
-          </div>
-        )}
-        
-        {/* 右侧内容区域 */}
-        <div className="flex-1 overflow-hidden">
-          {activeTab === 'hosts' && (
-            <div className="h-full flex items-center justify-center text-gray-500">
-              <div className="text-center">
-                <div className="text-4xl mb-4">🚀</div>
-                <h3 className="text-xl font-medium mb-2">欢迎使用 SCTerm</h3>
-                <p className="text-gray-400">从左侧选择主机进行连接</p>
-                <p className="text-gray-400 text-sm mt-2">已配置 {hosts.length} 台主机</p>
-              </div>
-            </div>
-          )}
-          
-          {/* 终端视图 - 始终保持挂载，只是隐藏/显示 */}
-          <div className={`h-full flex flex-col ${activeTab === 'terminal' && activeTerminalTab ? 'block' : 'hidden'}`}>
-            {/* 终端视图容器 - 没有工具栏，状态显示在标签页上 */}
-            <div className="flex-1 relative">
-              {terminalTabs.map(tab => (
-                <div
-                  key={tab.id}
-                  className={`absolute inset-0 ${activeTerminalTab === tab.id ? 'block' : 'hidden'}`}
-                >
-                  <TerminalView
-                    connectionId={tab.connectionId}
-                    connection={connections.find(c => c.id === tab.connectionId)}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-          
-          {/* 无活动终端时的显示 */}
-          <div className={`h-full flex items-center justify-center text-gray-500 ${activeTab === 'terminal' && !activeTerminalTab ? 'block' : 'hidden'}`}>
-            <div className="text-center">
-              <div className="text-4xl mb-4">🔌</div>
-              <h3 className="text-xl font-medium mb-2">无活动终端</h3>
-              <p className="text-gray-400">请从主机管理连接一个主机</p>
-            </div>
-          </div>
-          
-          {activeTab === 'settings' && terminalConfig && appConfig && (
-            <SettingsPanel
-              terminalConfig={terminalConfig}
-              shortcuts={shortcuts}
-              appConfig={appConfig}
-              onUpdateTerminalConfig={handleUpdateTerminalConfig}
-              onUpdateShortcuts={handleUpdateShortcuts}
-              onUpdateAppConfig={handleUpdateAppConfig}
-            />
-          )}
-        </div>
-      </main>
-
-       {/* Status Bar - Simplified */}
-      <footer className="bg-gray-800 border-t border-gray-700 px-6 py-2 text-sm text-gray-400">
-        <div className="flex items-center justify-between">
-          <div>
-            {activeTab === 'settings' && (
-              <span>设置</span>
-            )}
-            {activeTab === 'hosts' && (
-              <span>主机管理</span>
-            )}
-            {activeTab === 'terminal' && (
-              <span>终端</span>
-            )}
-          </div>
-          <div className="flex items-center space-x-4">
-            <span>主机: {hosts.length}</span>
-            <span>连接: {connections.filter(c => c.status === 'connected').length}</span>
-            <span>标签页: {terminalTabs.length}</span>
-          </div>
-        </div>
-      </footer>
-    </div>
+    <MergedLayout
+      hosts={hosts}
+      connections={connections}
+      terminalTabs={terminalTabs}
+      activeTerminalTab={activeTerminalTab}
+      terminalConfig={terminalConfig}
+      shortcuts={shortcuts}
+      appConfig={appConfig}
+      isLoading={isLoading}
+      onCloseTerminalTab={handleCloseTerminalTab}
+      onReconnectTerminalTab={handleReconnectTerminalTab}
+      onSwitchTerminalTab={handleSwitchTerminalTab}
+      onNextTerminalTab={handleNextTerminalTab}
+      onCreateHost={handleCreateHost}
+      onUpdateHost={handleUpdateHost}
+      onDeleteHost={handleDeleteHost}
+      onConnect={handleConnect}
+      onRefreshHosts={loadHosts}
+      onUpdateTerminalConfig={handleUpdateTerminalConfig}
+      onUpdateShortcuts={handleUpdateShortcuts}
+      onUpdateAppConfig={handleUpdateAppConfig}
+    />
   )
 }
 
