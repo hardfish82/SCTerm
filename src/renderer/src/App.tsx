@@ -57,44 +57,6 @@ function AppContent(): React.ReactElement {
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
-  // 数据加载函数
-  const loadHosts = useCallback(async () => {
-    try {
-      const hosts = await window.electronAPI.listHosts()
-      setHosts(hosts)
-    } catch (error) {
-      console.error('Failed to load hosts:', error)
-    }
-  }, [])
-
-  const loadConnections = useCallback(async () => {
-    try {
-      const connections = await window.electronAPI.listConnections()
-      setConnections(connections)
-
-      // 同步标签页状态
-      setTerminalTabs((prev) =>
-        prev.map((tab) => {
-          const connection = connections.find((c) => c.id === tab.connectionId)
-          return connection ? { ...tab, status: connection.status } : tab
-        })
-      )
-    } catch (error) {
-      console.error('Failed to load connections:', error)
-    }
-  }, [])
-
-  const loadConfig = useCallback(async () => {
-    try {
-      const config = await window.electronAPI.getConfig()
-      setTerminalConfig(config.terminal)
-      setShortcuts(config.shortcuts)
-      setAppConfig(config)
-    } catch (error) {
-      console.error('Failed to load config:', error)
-    }
-  }, [])
-
   // 标签页管理函数
   const handleCloseTerminalTab = useCallback(
     (tabId: string) => {
@@ -136,37 +98,37 @@ function AppContent(): React.ReactElement {
     async (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => {
       try {
         await window.electronAPI.createHost(hostData)
-        await loadHosts()
+        // 重新加载主机列表
+        const hosts = await window.electronAPI.listHosts()
+        setHosts(hosts)
       } catch (error) {
         console.error('Failed to create host:', error)
       }
     },
-    [loadHosts]
+    []
   )
 
-  const handleUpdateHost = useCallback(
-    async (hostData: HostConfig) => {
-      try {
-        await window.electronAPI.updateHost(hostData)
-        await loadHosts()
-      } catch (error) {
-        console.error('Failed to update host:', error)
-      }
-    },
-    [loadHosts]
-  )
+  const handleUpdateHost = useCallback(async (hostData: HostConfig) => {
+    try {
+      await window.electronAPI.updateHost(hostData)
+      // 重新加载主机列表
+      const hosts = await window.electronAPI.listHosts()
+      setHosts(hosts)
+    } catch (error) {
+      console.error('Failed to update host:', error)
+    }
+  }, [])
 
-  const handleDeleteHost = useCallback(
-    async (hostId: string) => {
-      try {
-        await window.electronAPI.deleteHost(hostId)
-        await loadHosts()
-      } catch (error) {
-        console.error('Failed to delete host:', error)
-      }
-    },
-    [loadHosts]
-  )
+  const handleDeleteHost = useCallback(async (hostId: string) => {
+    try {
+      await window.electronAPI.deleteHost(hostId)
+      // 重新加载主机列表
+      const hosts = await window.electronAPI.listHosts()
+      setHosts(hosts)
+    } catch (error) {
+      console.error('Failed to delete host:', error)
+    }
+  }, [])
 
   const handleConnect = useCallback(
     async (hostId: string) => {
@@ -205,7 +167,11 @@ function AppContent(): React.ReactElement {
         ? { ...terminalConfig, ...config }
         : (config as TerminalConfig)
       await window.electronAPI.updateConfig({ terminal: mergedConfig })
-      await loadConfig()
+      // 重新加载配置
+      const newConfig = await window.electronAPI.getConfig()
+      setTerminalConfig(newConfig.terminal)
+      setShortcuts(newConfig.shortcuts)
+      setAppConfig(newConfig)
     } catch (error) {
       console.error('Failed to update terminal config:', error)
     }
@@ -214,7 +180,11 @@ function AppContent(): React.ReactElement {
   const handleUpdateShortcuts = async (shortcuts: ShortcutConfig[]) => {
     try {
       await window.electronAPI.updateConfig({ shortcuts })
-      await loadConfig()
+      // 重新加载配置
+      const newConfig = await window.electronAPI.getConfig()
+      setTerminalConfig(newConfig.terminal)
+      setShortcuts(newConfig.shortcuts)
+      setAppConfig(newConfig)
     } catch (error) {
       console.error('Failed to update shortcuts:', error)
     }
@@ -223,7 +193,11 @@ function AppContent(): React.ReactElement {
   const handleUpdateAppConfig = async (config: Partial<AppConfig>) => {
     try {
       await window.electronAPI.updateConfig(config)
-      await loadConfig()
+      // 重新加载配置
+      const newConfig = await window.electronAPI.getConfig()
+      setTerminalConfig(newConfig.terminal)
+      setShortcuts(newConfig.shortcuts)
+      setAppConfig(newConfig)
     } catch (error) {
       console.error('Failed to update app config:', error)
     }
@@ -249,9 +223,27 @@ function AppContent(): React.ReactElement {
 
     const init = async () => {
       try {
-        await loadHosts()
-        await loadConnections()
-        await loadConfig()
+        // 加载主机列表
+        const hosts = await window.electronAPI.listHosts()
+        setHosts(hosts)
+
+        // 加载连接列表
+        const connections = await window.electronAPI.listConnections()
+        setConnections(connections)
+
+        // 同步标签页状态
+        setTerminalTabs((prev) =>
+          prev.map((tab) => {
+            const connection = connections.find((c) => c.id === tab.connectionId)
+            return connection ? { ...tab, status: connection.status } : tab
+          })
+        )
+
+        // 加载配置
+        const config = await window.electronAPI.getConfig()
+        setTerminalConfig(config.terminal)
+        setShortcuts(config.shortcuts)
+        setAppConfig(config)
       } catch (error) {
         console.error('Initialization error:', error)
       } finally {
@@ -263,7 +255,12 @@ function AppContent(): React.ReactElement {
 
     const unsubscribe = window.electronAPI.onConnectionStatus((data) => {
       console.log('Connection status update:', data)
-      loadConnections()
+      // 直接更新状态，避免调用loadConnections导致循环
+      setConnections((prev) =>
+        prev.map((conn) =>
+          conn.id === data.connectionId ? { ...conn, status: data.status } : conn
+        )
+      )
       setTerminalTabs((prev) =>
         prev.map((tab) =>
           tab.connectionId === data.connectionId ? { ...tab, status: data.status } : tab
@@ -295,9 +292,6 @@ function AppContent(): React.ReactElement {
   }, [
     activeTerminalTab,
     terminalTabs,
-    loadHosts,
-    loadConnections,
-    loadConfig,
     handleCloseTerminalTab,
     handleReconnectTerminalTab,
     handleNextTerminalTab
@@ -321,7 +315,10 @@ function AppContent(): React.ReactElement {
       onUpdateHost={handleUpdateHost}
       onDeleteHost={handleDeleteHost}
       onConnect={handleConnect}
-      onRefreshHosts={loadHosts}
+      onRefreshHosts={async () => {
+        const hosts = await window.electronAPI.listHosts()
+        setHosts(hosts)
+      }}
       onUpdateTerminalConfig={handleUpdateTerminalConfig}
       onUpdateShortcuts={handleUpdateShortcuts}
       onUpdateAppConfig={handleUpdateAppConfig}

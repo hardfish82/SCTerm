@@ -1,17 +1,37 @@
 appId: com.scterm.app
 productName: SCTerm
 directories:
-  output: dist
+  output: dist_electron # 建议：将打包输出目录与源码构建目录(dist)区分开，避免循环扫描
   buildResources: resources
+
+# --- 核心修改开始 ---
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  # 规则1：只把 dist 目录下的东西放入 ASAR 的 dist 目录
+  - from: "dist"
+    to: "dist"
+    filter:
+      - "**/*"
+  
+  # 规则2：根目录只取 package.json
+  - from: "."
+    to: "."
+    filter:
+      - "package.json"
+# --- 核心修改结束 ---
+
+# 这里的 extraFiles 是把文件复制到 ASAR 外面（即与可执行文件同级）
+# 通常不需要复制 package.json 到外面，除非你的应用有读取外部版本号的特殊需求
+extraFiles: [] 
+
+extraResources:
+  - from: "resources"
+    to: "."
+    filter:
+      - "**/*"
+
 asarUnpack:
-  - resources/**
+  - "resources/**"
+
 win:
   executableName: SCTerm
   icon: resources/icon.ico
@@ -20,11 +40,14 @@ win:
       arch:
         - x64
         - arm64
+
 nsis:
   artifactName: ${name}-${version}-${arch}.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+  deleteAppDataOnUninstall: true # 建议：卸载时清理数据
+
 mac:
   entitlementsInherit: resources/entitlements.mac.plist
   icon: resources/icon.icns
@@ -38,8 +61,10 @@ mac:
       arch:
         - arm64
         - x64
+
 dmg:
   artifactName: ${name}-${version}.${ext}
+
 linux:
   target:
     - AppImage
@@ -47,11 +72,15 @@ linux:
     - deb
   maintainer: scterm
   category: Utility
+
 appImage:
   artifactName: ${name}-${version}.${ext}
+
 npmRebuild: false
+
 publish:
   provider: generic
   url: https://example.com/auto-updates
+
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/
