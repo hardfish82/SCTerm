@@ -131,9 +131,11 @@ function MergedLayoutComponent({
     return (
       <div className="h-screen flex items-center justify-center bg-gray-900">
         <div className="text-center">
-          <div className="w-16 h-16 bg-primary-600 rounded-lg flex items-center justify-center mx-auto mb-4">
-            <span className="text-white font-bold text-2xl">S</span>
-          </div>
+          <img 
+            src="./logo.png" 
+            alt="SCTerm Logo" 
+            className="w-16 h-16 rounded-lg mx-auto mb-4"
+          />
           <h1 className="text-2xl font-bold text-white mb-2">SCTerm</h1>
           <p className="text-gray-400">加载中...</p>
         </div>
@@ -144,12 +146,14 @@ function MergedLayoutComponent({
   return (
     <div className="h-screen flex flex-col bg-gray-900">
       {/* Header */}
-      <header className="bg-gray-800 border-b border-gray-700 px-6 py-3">
-        <div className="flex items-center justify-between min-h-12">
+      <header className="bg-gray-800 border-b border-gray-700 px-4 py-2">
+        <div className="flex items-center justify-between min-h-10">
           <div className="flex items-center space-x-3 flex-shrink-0">
-            <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center">
-              <span className="text-white font-bold">S</span>
-            </div>
+            <img 
+              src="./logo.png" 
+              alt="SCTerm Logo" 
+              className="w-8 h-8 rounded-lg"
+            />
             <h1 className="text-xl font-bold text-white">SCTerm</h1>
           </div>
 

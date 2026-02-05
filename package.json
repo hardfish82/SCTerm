@@ -20,7 +20,7 @@
     "react",
     "typescript"
   ],
-  "author": "SCTerm Team",
+  "author": "SongCi",
   "license": "MIT",
   "devDependencies": {
     "@electron-toolkit/preload": "^3.0.2",
