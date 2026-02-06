@@ -4,20 +4,15 @@ directories:
   output: dist_electron # 建议：将打包输出目录与源码构建目录(dist)区分开，避免循环扫描
   buildResources: resources
 
-# --- 核心修改开始 ---
 files:
-  # 规则1：只把 dist 目录下的东西放入 ASAR 的 dist 目录
-  - from: "dist"
-    to: "dist"
-    filter:
-      - "**/*"
-  
-  # 规则2：根目录只取 package.json
-  - from: "."
-    to: "."
-    filter:
-      - "package.json"
-# --- 核心修改结束 ---
+  # 只包含 dist 目录内容
+  - "dist/**"
+  # 只包含必要的资源文件
+  - "resources/icon.icns"
+  - "resources/icon.png"
+  - "resources/entitlements.mac.plist"
+  # package.json 是必须的
+  - "package.json"
 
 # 这里的 extraFiles 是把文件复制到 ASAR 外面（即与可执行文件同级）
 # 通常不需要复制 package.json 到外面，除非你的应用有读取外部版本号的特殊需求
@@ -29,8 +24,6 @@ extraResources:
     filter:
       - "**/*"
 
-asarUnpack:
-  - "resources/**"
 
 win:
   executableName: SCTerm

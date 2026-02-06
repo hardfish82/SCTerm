@@ -13,15 +13,44 @@ export interface HostConfig {
   updatedAt: number
 }
 
+export interface ResourceMetrics {
+  cpu: {
+    usage: number // 百分比
+    loadAverage?: number
+  }
+  memory: {
+    total: number // MB
+    used: number // MB
+    free: number // MB
+    usage: number // 百分比
+  }
+  disk: {
+    total: number // GB
+    used: number // GB
+    free: number // GB
+    usage: number // 百分比
+    mountPoint: string
+  }
+  network: {
+    uploadSpeed: number // KB/s
+    downloadSpeed: number // KB/s
+    uploadTotal?: number // KB
+    downloadTotal?: number // KB
+    interface: string
+  }
+  timestamp: number
+}
+
 export interface ConnectionInstance {
   id: string
   hostId: string
-  status: 'connecting' | 'connected' | 'disconnected' | 'error'
+  status: 'connecting' | 'connected' | 'disconnected' | 'error' | 'reconnecting'
   terminalId?: string
   createdAt: number
   connectedAt?: number
   disconnectedAt?: number
   error?: string
+  resourceMetrics?: ResourceMetrics
 }
 
 export interface TerminalConfig {
@@ -117,4 +146,5 @@ export interface IPCChannels {
   // Events
   'connection:status': { connectionId: string; status: ConnectionInstance['status']; error?: string }
   'terminal:ready': { connectionId: string; terminalId: string }
+  'resource:metrics': { connectionId: string; metrics: ResourceMetrics }
 }

@@ -27,6 +27,9 @@ const electronAPI = {
   disconnect: (connectionId: IPCChannels['connection:disconnect']) => 
     ipcRenderer.invoke('connection:disconnect', connectionId),
   
+  reconnect: (connectionId: string) => 
+    ipcRenderer.invoke('connection:reconnect', connectionId),
+  
   listConnections: () => ipcRenderer.invoke('connection:list'),
   
   getConnection: (connectionId: IPCChannels['connection:get']) => 

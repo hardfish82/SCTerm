@@ -25,6 +25,7 @@ export function ConnectionManager({
       case 'connected':
         return 'bg-green-500'
       case 'connecting':
+      case 'reconnecting':
         return 'bg-yellow-500'
       case 'disconnected':
         return 'bg-gray-500'
@@ -41,6 +42,8 @@ export function ConnectionManager({
         return '已连接'
       case 'connecting':
         return '连接中'
+      case 'reconnecting':
+        return '重新连接中'
       case 'disconnected':
         return '已断开'
       case 'error':

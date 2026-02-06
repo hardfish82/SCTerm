@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react'
 import { HostManager } from './HostManager'
 import { TerminalView } from './TerminalView'
 import { SettingsPanel } from './SettingsPanel'
+import ResourceMonitor from './ResourceMonitor'
 import {
   HostConfig,
   ConnectionInstance,
@@ -320,20 +321,16 @@ function MergedLayoutComponent({
       {/* Status Bar */}
       <footer className="bg-gray-800 border-t border-gray-700 px-6 py-2 text-sm text-gray-400">
         <div className="flex items-center justify-between">
-          <div>
+          {/* <div>
             {isHostManagerOpen && <span>主机管理</span>}
             {isSettingsOpen && <span>设置</span>}
             {!isHostManagerOpen && !isSettingsOpen && <span>终端</span>}
-          </div>
-          <div className="flex items-center space-x-4">
-            <span>主机: {hosts.length}</span>
-            <span>连接: {connections.filter((c) => c.status === 'connected').length}</span>
-            <span>标签页: {terminalTabs.length}</span>
-            {activeTerminalTab && (
-              <span className="text-green-500">
-                {getActiveConnection()?.status === 'connected' ? '已连接' : '连接中...'}
-              </span>
-            )}
+          </div> */}
+          <div className="flex items-center">
+            <ResourceMonitor
+              metrics={getActiveConnection()?.resourceMetrics}
+              isLoading={getActiveConnection()?.status === 'connecting'}
+            />
           </div>
         </div>
       </footer>

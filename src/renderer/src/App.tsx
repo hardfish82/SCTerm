@@ -26,12 +26,13 @@ declare global {
       ) => Promise<void>
       updateHost: (hostData: HostConfig) => Promise<void>
       deleteHost: (hostId: string) => Promise<void>
-      listConnections: () => Promise<ConnectionInstance[]>
-      createConnection: (data: { hostId: string }) => Promise<ConnectionInstance>
-      connect: (connectionId: string) => Promise<void>
-      disconnect: (connectionId: string) => Promise<void>
-      getConfig: () => Promise<AppConfig>
-      updateConfig: (config: Partial<AppConfig>) => Promise<void>
+  listConnections: () => Promise<ConnectionInstance[]>
+  createConnection: (data: { hostId: string }) => Promise<ConnectionInstance>
+  connect: (connectionId: string) => Promise<void>
+  disconnect: (connectionId: string) => Promise<void>
+  reconnect: (connectionId: string) => Promise<void>
+  getConfig: () => Promise<AppConfig>
+  updateConfig: (config: Partial<AppConfig>) => Promise<void>
       onConnectionStatus: (
         callback: (data: { connectionId: string; status: ConnectionInstance['status'] }) => void
       ) => () => void
@@ -85,7 +86,7 @@ function AppContent(): React.ReactElement {
       if (!tab) return
 
       try {
-        await window.electronAPI.connect(tab.connectionId)
+        await window.electronAPI.reconnect(tab.connectionId)
       } catch (error) {
         console.error('Failed to reconnect:', error)
       }

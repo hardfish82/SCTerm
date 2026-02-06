@@ -5,6 +5,39 @@ import { HostManager } from './host-manager'
 import { ConnectionManager } from './connection-manager'
 import { ConfigManager } from './config-manager'
 
+// GPU优化配置
+function configureGPUOptimizations(): void {
+  // 禁用硬件加速以减少能耗（可根据配置动态调整）
+  const disableHardwareAcceleration = process.env.DISABLE_HARDWARE_ACCELERATION === 'true' || 
+    process.argv.includes('--disable-hardware-acceleration')
+  
+  if (disableHardwareAcceleration) {
+    console.log('禁用硬件加速以降低能耗')
+    app.disableHardwareAcceleration()
+  }
+  
+  // 优化GPU进程设置 - 更温和的策略
+  app.commandLine.appendSwitch('disable-gpu-driver-bug-workarounds')
+  app.commandLine.appendSwitch('disable-software-rasterizer')
+  
+  // 限制GPU内存使用
+  app.commandLine.appendSwitch('max-active-webgl-contexts', '1')
+  
+  // 针对终端应用的优化
+  // 1. 禁用动画合成器以减少GPU负载
+  app.commandLine.appendSwitch('disable-threaded-animation')
+  app.commandLine.appendSwitch('disable-threaded-scrolling')
+  
+  // 2. 降低渲染优先级
+  app.commandLine.appendSwitch('force-dark-mode')
+  app.commandLine.appendSwitch('disable-color-correct-rendering')
+  
+  // 3. 限制帧率（默认为60fps，降低到30fps可以显著减少能耗）
+  app.commandLine.appendSwitch('max-fps', '30')
+  
+  console.log('GPU优化配置已应用（温和模式）')
+}
+
 // Handle uncaught errors
 process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error)
@@ -123,6 +156,9 @@ function createWindow(): void {
   }
 }
 
+// 配置GPU优化（必须在app.whenReady()之前调用）
+configureGPUOptimizations()
+
 app.whenReady().then(() => {
   console.log('Electron app is ready')
   try {
@@ -166,6 +202,9 @@ app.whenReady().then(() => {
     console.log('Creating window...')
     createWindow()
     console.log('Window created')
+    
+    // 设置窗口状态处理器
+    setupWindowStateHandlers(connectionManager)
 
     app.on('activate', function () {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -180,6 +219,31 @@ app.on('window-all-closed', () => {
     app.quit()
   }
 })
+
+// 监听应用进入后台状态
+function setupWindowStateHandlers(connectionManager: ConnectionManager): void {
+  if (!mainWindow) return
+  
+  mainWindow.on('blur', () => {
+    // 窗口失去焦点时暂停资源监控
+    connectionManager.pauseResourceMonitoring()
+  })
+  
+  mainWindow.on('focus', () => {
+    // 窗口获得焦点时恢复资源监控
+    connectionManager.resumeResourceMonitoring()
+  })
+  
+  mainWindow.on('minimize', () => {
+    // 窗口最小化时暂停资源监控
+    connectionManager.pauseResourceMonitoring()
+  })
+  
+  mainWindow.on('restore', () => {
+    // 窗口恢复时恢复资源监控
+    connectionManager.resumeResourceMonitoring()
+  })
+}
 
 function setupIPCHandlers(
   hostManager: HostManager,
@@ -197,6 +261,9 @@ function setupIPCHandlers(
   ipcMain.handle('connection:create', (_, { hostId }) => connectionManager.createConnection(hostId))
   ipcMain.handle('connection:connect', (_, connectionId) => connectionManager.connect(connectionId))
   ipcMain.handle('connection:disconnect', (_, connectionId) => connectionManager.disconnect(connectionId))
+  ipcMain.handle('connection:reconnect', (_, connectionId) => connectionManager.reconnect(connectionId))
+  ipcMain.handle('connection:auto-reconnect', (_, { connectionId, maxRetries }) => 
+    connectionManager.autoReconnect(connectionId, maxRetries))
   ipcMain.handle('connection:list', () => connectionManager.listConnections())
   ipcMain.handle('connection:get', (_, connectionId) => connectionManager.getConnection(connectionId))
 

@@ -8,6 +8,8 @@ export class ConnectionManager extends EventEmitter {
   private connections: Map<string, ConnectionInstance> = new Map()
   private sshClients: Map<string, Client> = new Map()
   private streams: Map<string, import('ssh2').ClientChannel> = new Map()
+  private resourceTimers: Map<string, NodeJS.Timeout> = new Map()
+  private networkStats: Map<string, { lastRxBytes: number; lastTxBytes: number; lastTimestamp: number }> = new Map()
 
   constructor(private hostManager: HostManager) {
     super()
@@ -97,6 +99,9 @@ export class ConnectionManager extends EventEmitter {
             })
 
             stream.on('close', () => {
+              // 停止资源监控
+              this.stopResourceMonitoring(connectionId)
+              
               connection.status = 'disconnected'
               connection.disconnectedAt = Date.now()
               this.connections.set(connectionId, connection)
@@ -115,6 +120,10 @@ export class ConnectionManager extends EventEmitter {
 
             console.log(`Connection ${connectionId} connected successfully`)
             this.emit('connection:status', { connectionId, status: 'connected' })
+            
+            // 启动资源监控
+            this.startResourceMonitoring(connectionId)
+            
             resolve()
           })
         })
@@ -139,6 +148,9 @@ export class ConnectionManager extends EventEmitter {
   }
 
   disconnect(connectionId: string): void {
+    // 停止资源监控
+    this.stopResourceMonitoring(connectionId)
+    
     const sshClient = this.sshClients.get(connectionId)
     if (sshClient) {
       sshClient.end()
@@ -160,6 +172,112 @@ export class ConnectionManager extends EventEmitter {
     }
   }
 
+  /**
+   * 重新连接
+   * 断开当前连接并尝试重新连接
+   */
+  async reconnect(connectionId: string): Promise<void> {
+    const connection = this.connections.get(connectionId)
+    if (!connection) {
+      throw new Error(`Connection with id ${connectionId} not found`)
+    }
+
+    // 更新连接状态为重新连接中
+    connection.status = 'reconnecting'
+    this.connections.set(connectionId, connection)
+    this.emit('connection:status', { connectionId, status: 'reconnecting' })
+
+    try {
+      // 先断开当前连接
+      this.disconnect(connectionId)
+      
+      // 等待一小段时间确保连接已完全断开
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      
+      // 重新连接
+      await this.connect(connectionId)
+      
+      console.log(`Connection ${connectionId} reconnected successfully`)
+    } catch (error) {
+      connection.status = 'error'
+      connection.error = error instanceof Error ? error.message : '重新连接失败'
+      this.connections.set(connectionId, connection)
+      this.emit('connection:status', { 
+        connectionId, 
+        status: 'error', 
+        error: connection.error 
+      })
+      throw error
+    }
+  }
+
+  /**
+   * 尝试自动重新连接（失败后自动重试）
+   * 为防止高耗电，添加重试限制：最大3次重试，每次间隔递增
+   */
+  async autoReconnect(connectionId: string, maxRetries: number = 3): Promise<void> {
+    const connection = this.connections.get(connectionId)
+    if (!connection) {
+      return
+    }
+
+    // 如果连接状态已经是错误或断开，避免不必要的重试
+    if (connection.status === 'error' || connection.status === 'disconnected') {
+      console.log(`连接 ${connectionId} 状态为 ${connection.status}，跳过自动重试`)
+      return
+    }
+
+    let retryCount = 0
+    let lastError: Error | null = null
+
+    while (retryCount < maxRetries) {
+      try {
+        console.log(`尝试重新连接 ${connectionId} (尝试 ${retryCount + 1}/${maxRetries})`)
+        await this.reconnect(connectionId)
+        console.log(`重新连接 ${connectionId} 成功`)
+        return // 连接成功
+      } catch (error) {
+        lastError = error as Error
+        retryCount++
+        
+        if (retryCount < maxRetries) {
+          // 等待一段时间后重试（指数退避，最大等待10秒）
+          const delay = Math.min(10000, 2000 * Math.pow(2, retryCount))
+          console.log(`重新连接失败，${delay}ms 后重试...`)
+          
+          // 在等待期间检查连接状态，如果状态改变则停止重试
+          const currentConnection = this.connections.get(connectionId)
+          if (!currentConnection || 
+              currentConnection.status === 'disconnected' || 
+              currentConnection.status === 'error') {
+            console.log(`连接 ${connectionId} 状态变为 ${currentConnection?.status}，停止自动重试`)
+            break
+          }
+          
+          await new Promise(resolve => setTimeout(resolve, delay))
+        }
+      }
+    }
+
+    // 所有重试都失败
+    if (retryCount >= maxRetries) {
+      console.error(`重新连接失败，已尝试 ${maxRetries} 次:`, lastError)
+      // 更新连接状态为错误
+      const currentConnection = this.connections.get(connectionId)
+      if (currentConnection) {
+        currentConnection.status = 'error'
+        currentConnection.error = lastError?.message || '自动重试失败'
+        this.connections.set(connectionId, currentConnection)
+        this.emit('connection:status', { 
+          connectionId, 
+          status: 'error', 
+          error: currentConnection.error 
+        })
+      }
+      throw lastError || new Error('重新连接失败')
+    }
+  }
+
   writeToTerminal(connectionId: string, data: string): void {
     const stream = this.streams.get(connectionId)
     if (stream) {
@@ -170,7 +288,7 @@ export class ConnectionManager extends EventEmitter {
   resizeTerminal(connectionId: string, cols: number, rows: number): void {
     const stream = this.streams.get(connectionId)
     if (stream) {
-      stream.setWindow(rows, cols)
+      stream.setWindow(rows, cols, rows, cols)
     }
   }
 
@@ -195,5 +313,235 @@ export class ConnectionManager extends EventEmitter {
     this.sshClients.clear()
     this.streams.clear()
     this.connections.clear()
+    
+    // 清理资源监控定时器
+    for (const [connectionId, timer] of this.resourceTimers) {
+      clearInterval(timer)
+    }
+    this.resourceTimers.clear()
+    this.networkStats.clear()
+  }
+
+  // 开始资源监控
+  startResourceMonitoring(connectionId: string): void {
+    const connection = this.connections.get(connectionId)
+    if (!connection || connection.status !== 'connected') {
+      return
+    }
+
+    // 如果已经有定时器，先清除
+    const existingTimer = this.resourceTimers.get(connectionId)
+    if (existingTimer) {
+      clearInterval(existingTimer)
+    }
+
+    // 首次立即获取
+    this.updateResourceMetrics(connectionId)
+
+    // 每3秒轮询一次，确保刷新及时
+    const timer = setInterval(() => {
+      // 检查连接是否仍然活跃
+      if (connection.status === 'connected') {
+        this.updateResourceMetrics(connectionId)
+      } else {
+        // 连接状态不是connected，停止监控
+        this.stopResourceMonitoring(connectionId)
+      }
+    }, 3000)
+
+    this.resourceTimers.set(connectionId, timer)
+  }
+
+  // 停止资源监控
+  stopResourceMonitoring(connectionId: string): void {
+    const timer = this.resourceTimers.get(connectionId)
+    if (timer) {
+      clearInterval(timer)
+      this.resourceTimers.delete(connectionId)
+    }
+    this.networkStats.delete(connectionId)
+  }
+
+  // 暂停资源监控
+  pauseResourceMonitoring(): void {
+    for (const [connectionId, timer] of this.resourceTimers) {
+      clearInterval(timer)
+      this.resourceTimers.delete(connectionId)
+    }
+  }
+
+  // 恢复资源监控
+  resumeResourceMonitoring(): void {
+    for (const connectionId of this.sshClients.keys()) {
+      const connection = this.connections.get(connectionId)
+      if (connection && connection.status === 'connected') {
+        this.startResourceMonitoring(connectionId)
+      }
+    }
+  }
+
+  // 更新资源指标
+  private async updateResourceMetrics(connectionId: string): Promise<void> {
+    try {
+      const metrics = await this.getResourceMetrics(connectionId)
+      const connection = this.connections.get(connectionId)
+      if (connection) {
+        connection.resourceMetrics = metrics
+        this.connections.set(connectionId, connection)
+        this.emit('resource:metrics', { connectionId, metrics })
+      }
+    } catch (error) {
+      console.error(`Failed to update resource metrics for connection ${connectionId}:`, error)
+    }
+  }
+
+  // 获取资源指标
+  async getResourceMetrics(connectionId: string): Promise<import('../shared/types').ResourceMetrics> {
+    const sshClient = this.sshClients.get(connectionId)
+    if (!sshClient) {
+      throw new Error(`SSH client not found for connection ${connectionId}`)
+    }
+
+    const now = Date.now()
+    const timestamp = now
+
+    // 执行命令获取资源信息
+    const commands = [
+      // CPU使用率 - 修复：使用mpstat替代top，更兼容且准确的CPU使用率计算
+      "mpstat 1 1 | grep 'all' | awk '{print 100 - $NF}' 2>/dev/null || top -bn1 | grep '%Cpu(s)' | awk -F '[ ,]+' '{for(i=1;i<=NF;i++) if($i ~ /id/) {print 100 - $(i-1); exit}}' 2>/dev/null || echo '0'",
+      // 内存信息
+      "free -m | grep 'Mem:' | awk '{print $2, $3, $4}' 2>/dev/null || echo '0 0 0'",
+      // 磁盘信息
+      "df -h / | tail -1 | awk '{print $2, $3, $5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
+      // 网络信息
+      "cat /proc/net/dev 2>/dev/null | grep -E '^(eth0|ens|enp|wlan|wlp)' | head -1 | awk '{print $2, $10}' 2>/dev/null || echo '0 0'"
+    ]
+
+    const results = await Promise.all(
+      commands.map(cmd => this.executeSSHCommand(sshClient, cmd))
+    )
+
+    // 解析CPU
+    const cpuUsage = parseFloat(results[0]) || 0
+    
+    // 解析内存
+    const memoryParts = results[1].trim().split(/\s+/)
+    const memoryTotal = parseFloat(memoryParts[0]) || 0
+    const memoryUsed = parseFloat(memoryParts[1]) || 0
+    const memoryFree = parseFloat(memoryParts[2]) || 0
+    const memoryUsage = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0
+    
+    // 解析磁盘
+    const diskParts = results[2].trim().split(/\s+/)
+    let diskTotal = 0
+    let diskUsed = 0
+    let diskUsage = 0
+    
+    if (diskParts.length >= 3) {
+      // 处理单位转换（G, T, M）
+      const totalStr = diskParts[0]
+      const usedStr = diskParts[1]
+      diskUsage = parseFloat(diskParts[2]) || 0
+      
+      diskTotal = this.parseStorageSize(totalStr)
+      diskUsed = this.parseStorageSize(usedStr)
+    }
+    
+    // 解析网络
+    const networkParts = results[3].trim().split(/\s+/)
+    const rxBytes = parseFloat(networkParts[0]) || 0
+    const txBytes = parseFloat(networkParts[1]) || 0
+    
+    // 计算网络速度
+    const lastStats = this.networkStats.get(connectionId)
+    let uploadSpeed = 0
+    let downloadSpeed = 0
+    
+    if (lastStats) {
+      const timeDiff = (now - lastStats.lastTimestamp) / 1000 // 秒
+      if (timeDiff > 0) {
+        downloadSpeed = (rxBytes - lastStats.lastRxBytes) / timeDiff / 1024 // KB/s
+        uploadSpeed = (txBytes - lastStats.lastTxBytes) / timeDiff / 1024 // KB/s
+      }
+    }
+    
+    // 更新网络统计
+    this.networkStats.set(connectionId, {
+      lastRxBytes: rxBytes,
+      lastTxBytes: txBytes,
+      lastTimestamp: now
+    })
+
+    return {
+      cpu: {
+        usage: Math.min(100, Math.max(0, cpuUsage)),
+        loadAverage: undefined
+      },
+      memory: {
+        total: memoryTotal,
+        used: memoryUsed,
+        free: memoryFree,
+        usage: Math.min(100, Math.max(0, memoryUsage))
+      },
+      disk: {
+        total: diskTotal,
+        used: diskUsed,
+        free: diskTotal - diskUsed,
+        usage: Math.min(100, Math.max(0, diskUsage)),
+        mountPoint: '/'
+      },
+      network: {
+        uploadSpeed: Math.max(0, uploadSpeed),
+        downloadSpeed: Math.max(0, downloadSpeed),
+        uploadTotal: txBytes / 1024, // KB
+        downloadTotal: rxBytes / 1024, // KB
+        interface: 'eth0'
+      },
+      timestamp
+    }
+  }
+
+  // 执行SSH命令
+  private async executeSSHCommand(sshClient: Client, command: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      sshClient.exec(command, (err, stream) => {
+        if (err) {
+          reject(err)
+          return
+        }
+
+        let output = ''
+        stream.on('data', (data: Buffer) => {
+          output += data.toString()
+        })
+
+        stream.on('close', () => {
+          resolve(output.trim())
+        })
+
+        stream.stderr.on('data', (data: Buffer) => {
+          // 忽略stderr，有些命令可能会输出警告
+        })
+      })
+    })
+  }
+
+  // 解析存储大小字符串
+  private parseStorageSize(sizeStr: string): number {
+    if (!sizeStr) return 0
+    
+    const match = sizeStr.match(/^(\d+(?:\.\d+)?)([GMKT])?$/)
+    if (!match) return 0
+    
+    const value = parseFloat(match[1])
+    const unit = match[2] || ''
+    
+    switch (unit) {
+      case 'T': return value * 1024 // TB to GB
+      case 'G': return value // GB
+      case 'M': return value / 1024 // MB to GB
+      case 'K': return value / (1024 * 1024) // KB to GB
+      default: return value // 假设是GB
+    }
   }
 }
