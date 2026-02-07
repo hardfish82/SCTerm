@@ -87,6 +87,34 @@ function MergedLayoutComponent({
   // 处理键盘快捷键
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // 检查焦点是否在输入元素上
+      const activeElement = document.activeElement
+      const isInputFocused = activeElement && 
+        (activeElement.tagName === 'INPUT' || 
+         activeElement.tagName === 'TEXTAREA' ||
+         activeElement.classList.contains('xterm') ||
+         activeElement.closest('.terminal-container'))
+
+      // 如果焦点在终端或输入元素上，不处理应用级别的快捷键
+      // 但允许一些不影响终端输入的快捷键（如 Ctrl+H, Ctrl+,）
+      if (isInputFocused) {
+        // 只允许不影响终端输入的快捷键
+        if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
+          e.preventDefault()
+          setIsHostManagerOpen((prev) => !prev)
+          return
+        }
+        
+        if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+          e.preventDefault()
+          setIsSettingsOpen(true)
+          return
+        }
+        
+        // 其他快捷键在终端有焦点时跳过
+        return
+      }
+
       // Ctrl/Cmd + H: 切换主机管理器
       if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
         e.preventDefault()

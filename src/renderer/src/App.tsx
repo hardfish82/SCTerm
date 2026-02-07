@@ -218,9 +218,9 @@ function AppContent(): React.ReactElement {
     }
   }, [terminalTabs, activeTerminalTab])
 
-  // 初始化
+  // 初始化 - 只执行一次
   useEffect(() => {
-    console.log('AppContent mounted')
+    console.log('AppContent mounted - initialization')
 
     const init = async () => {
       try {
@@ -269,34 +269,13 @@ function AppContent(): React.ReactElement {
       )
     })
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTerminalTab) {
-        e.preventDefault()
-        handleReconnectTerminalTab(activeTerminalTab)
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
-        e.preventDefault()
-        handleCloseTerminalTab(activeTerminalTab)
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
-        e.preventDefault()
-        handleNextTerminalTab()
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-
     return () => {
       unsubscribe()
-      window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [
-    activeTerminalTab,
-    terminalTabs,
-    handleCloseTerminalTab,
-    handleReconnectTerminalTab,
-    handleNextTerminalTab
-  ])
+  }, []) // 空依赖数组，只执行一次
+
+  // 键盘事件监听已经移到 MergedLayout 组件中处理，这里不再重复处理
+  // 这样可以避免重复的事件监听和潜在的循环调用
 
   return (
     <MergedLayout
