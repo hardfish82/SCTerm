@@ -200,17 +200,36 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
     setLoading(true)
     try {
-      // 在实际应用中，这里需要实现文件选择对话框
-      // 这里简化处理，直接使用文件名
+      // 使用Electron文件对话框获取本地文件路径
+      const electronAPI = getElectronAPI()
+      const dialogResult = await electronAPI.openFileDialog()
+      
+      if (!dialogResult.success) {
+        if (dialogResult.error !== 'User canceled') {
+          setError(`选择文件失败: ${dialogResult.error}`)
+        }
+        return
+      }
+      
+      const localPath = dialogResult.filePath
       const remotePath = `${currentPath}/${uploadFile.name}`
       
-      // 注意：这里需要实现实际的本地文件路径选择和上传逻辑
-      // 由于浏览器安全限制，不能直接访问本地文件路径
-      // 需要在Electron中实现文件选择器
-      setError('文件上传功能需要Electron文件选择器实现')
-      // TODO: 实现文件选择器和完整上传逻辑
+      // 执行上传
+      const result = await electronAPI.uploadFile({ 
+        connectionId, 
+        localPath, 
+        remotePath 
+      })
+      
+      if (result.success) {
+        setError(null)
+        refreshDirectory()
+      } else {
+        setError(`上传失败: ${result.error}`)
+      }
       
     } catch (err) {
+      console.error('Upload error:', err)
       setError('上传文件失败')
     } finally {
       setLoading(false)
@@ -228,15 +247,49 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
     setLoading(true)
     try {
-      // 这里简化处理，实际应用中需要实现文件保存对话框
-      const selectedFile = Array.from(selectedFiles)[0]
-      const file = files.find(f => f.name === selectedFile)
-      if (!file) return
-
-      // TODO: 实现文件选择器和完整下载逻辑
-      setError('文件下载功能需要Electron文件选择器实现')
+      const electronAPI = getElectronAPI()
       
+      for (const fileName of selectedFiles) {
+        const file = files.find(f => f.name === fileName)
+        if (!file) continue
+
+        // 如果是目录，不能直接下载
+        if (file.type === 'directory') {
+          setError(`无法下载目录: ${fileName}`)
+          continue
+        }
+
+        // 获取远程文件路径
+        const remotePath = currentPath === '.' ? fileName : `${currentPath}/${fileName}`
+        
+        // 打开保存对话框
+        const dialogResult = await electronAPI.saveFileDialog(fileName)
+        
+        if (!dialogResult.success) {
+          if (dialogResult.error !== 'User canceled') {
+            setError(`选择保存位置失败: ${dialogResult.error}`)
+          }
+          break
+        }
+        
+        const localPath = dialogResult.filePath
+        
+        // 执行下载
+        const result = await electronAPI.downloadFile({ 
+          connectionId, 
+          remotePath, 
+          localPath 
+        })
+        
+        if (!result.success) {
+          setError(`下载文件 ${fileName} 失败: ${result.error}`)
+          break
+        }
+      }
+      
+      setError(null)
     } catch (err) {
+      console.error('Download error:', err)
       setError('下载文件失败')
     } finally {
       setLoading(false)
@@ -560,8 +613,8 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
       {/* 新建文件夹对话框 */}
       {showNewFolderDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center">
-          <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg">
+        <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg z-50">
             <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">新建文件夹</h3>
             <input
               type="text"
@@ -595,8 +648,8 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
       {/* 文件上传对话框 */}
       {showUploadDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center">
-          <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg">
+        <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg z-50">
             <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">上传文件</h3>
             <div className="mb-4">
               <p className="mb-2 text-gray-900 dark:text-gray-100">文件: {uploadFile?.name}</p>

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { HostManager } from './host-manager'
@@ -369,51 +369,145 @@ function setupIPCHandlers(
     }
   })
 
-  ipcMain.handle('sftp:upload', (_, { connectionId, localPath, remotePath }) => {
-    console.log(`Uploading file for connection ${connectionId}, local: ${localPath}, remote: ${remotePath} - TODO: implement`)
-    return {
-      success: false,
-      error: 'SFTP support not implemented yet'
+  ipcMain.handle('sftp:upload', async (_, { connectionId, localPath, remotePath }) => {
+    console.log(`Uploading file for connection ${connectionId}, local: ${localPath}, remote: ${remotePath}`)
+    try {
+      const result = await connectionManager.uploadFile(connectionId, localPath, remotePath)
+      return result
+    } catch (error) {
+      console.error(`Failed to upload file: ${localPath} → ${remotePath}`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Upload failed'
+      }
     }
   })
 
-  ipcMain.handle('sftp:download', (_, { connectionId, remotePath, localPath }) => {
-    console.log(`Downloading file for connection ${connectionId}, remote: ${remotePath}, local: ${localPath} - TODO: implement`)
-    return {
-      success: false,
-      error: 'SFTP support not implemented yet'
+  ipcMain.handle('sftp:download', async (_, { connectionId, remotePath, localPath }) => {
+    console.log(`Downloading file for connection ${connectionId}, remote: ${remotePath}, local: ${localPath}`)
+    try {
+      const result = await connectionManager.downloadFile(connectionId, remotePath, localPath)
+      return result
+    } catch (error) {
+      console.error(`Failed to download file: ${remotePath} → ${localPath}`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Download failed'
+      }
     }
   })
 
-  ipcMain.handle('sftp:delete', (_, { connectionId, path }) => {
-    console.log(`Deleting file for connection ${connectionId}, path: ${path} - TODO: implement`)
-    return {
-      success: false,
-      error: 'SFTP support not implemented yet'
+  ipcMain.handle('sftp:delete', async (_, { connectionId, path }) => {
+    console.log(`Deleting file for connection ${connectionId}, path: ${path}`)
+    try {
+      const result = await connectionManager.deleteFile(connectionId, path)
+      return result
+    } catch (error) {
+      console.error(`Failed to delete file: ${path}`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Delete failed'
+      }
     }
   })
 
-  ipcMain.handle('sftp:rename', (_, { connectionId, oldPath, newPath }) => {
-    console.log(`Renaming file for connection ${connectionId}, old: ${oldPath}, new: ${newPath} - TODO: implement`)
-    return {
-      success: false,
-      error: 'SFTP support not implemented yet'
+  ipcMain.handle('sftp:rename', async (_, { connectionId, oldPath, newPath }) => {
+    console.log(`Renaming file for connection ${connectionId}, old: ${oldPath}, new: ${newPath}`)
+    try {
+      const result = await connectionManager.renameFile(connectionId, oldPath, newPath)
+      return result
+    } catch (error) {
+      console.error(`Failed to rename file: ${oldPath} → ${newPath}`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Rename failed'
+      }
     }
   })
 
-  ipcMain.handle('sftp:mkdir', (_, { connectionId, path }) => {
-    console.log(`Creating directory for connection ${connectionId}, path: ${path} - TODO: implement`)
-    return {
-      success: false,
-      error: 'SFTP support not implemented yet'
+  ipcMain.handle('sftp:mkdir', async (_, { connectionId, path }) => {
+    console.log(`Creating directory for connection ${connectionId}, path: ${path}`)
+    try {
+      const result = await connectionManager.createDirectory(connectionId, path)
+      return result
+    } catch (error) {
+      console.error(`Failed to create directory: ${path}`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Create directory failed'
+      }
     }
   })
 
-  ipcMain.handle('sftp:rmdir', (_, { connectionId, path }) => {
-    console.log(`Removing directory for connection ${connectionId}, path: ${path} - TODO: implement`)
-    return {
-      success: false,
-      error: 'SFTP support not implemented yet'
+  ipcMain.handle('sftp:rmdir', async (_, { connectionId, path }) => {
+    console.log(`Removing directory for connection ${connectionId}, path: ${path}`)
+    try {
+      const result = await connectionManager.removeDirectory(connectionId, path)
+      return result
+    } catch (error) {
+      console.error(`Failed to remove directory: ${path}`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Remove directory failed'
+      }
+    }
+  })
+
+  // 文件对话框
+  ipcMain.handle('dialog:open-file', async () => {
+    try {
+      if (!mainWindow) {
+        throw new Error('Main window not available')
+      }
+      
+      const result = await dialog.showOpenDialog(mainWindow, {
+        properties: ['openFile'],
+        title: '选择要上传的文件'
+      })
+      
+      if (result.canceled) {
+        return { success: false, error: 'User canceled' }
+      }
+      
+      return { 
+        success: true, 
+        filePath: result.filePaths[0],
+        fileName: require('path').basename(result.filePaths[0])
+      }
+    } catch (error) {
+      console.error('Error opening file dialog:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to open file dialog'
+      }
+    }
+  })
+
+  ipcMain.handle('dialog:save-file', async (_, { defaultPath }) => {
+    try {
+      if (!mainWindow) {
+        throw new Error('Main window not available')
+      }
+      
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: '选择保存位置',
+        defaultPath: defaultPath || 'download.txt'
+      })
+      
+      if (result.canceled) {
+        return { success: false, error: 'User canceled' }
+      }
+      
+      return { 
+        success: true, 
+        filePath: result.filePath
+      }
+    } catch (error) {
+      console.error('Error opening save dialog:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to open save dialog'
+      }
     }
   })
 }

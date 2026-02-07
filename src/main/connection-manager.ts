@@ -234,6 +234,502 @@ export class ConnectionManager extends EventEmitter {
   }
 
   /**
+   * 列出远程目录内容
+   */
+  async listDirectory(connectionId: string, path: string = '.'): Promise<import('../shared/types').ListDirectoryResult> {
+    try {
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve) => {
+        sftp.readdir(path, (err, list) => {
+          if (err) {
+            console.error(`Failed to list directory ${path}:`, err)
+            resolve({
+              success: false,
+              path,
+              files: [],
+              error: err.message
+            })
+            return
+          }
+          
+          // 转换文件列表为前端需要的格式
+          const files = list.map(item => {
+            // 从长格式文件名中提取信息
+            const stats = item.longname
+            let type: import('../shared/types').FileType = 'file'
+            let permissions = ''
+            let owner = ''
+            let group = ''
+            
+            if (stats) {
+              // 解析长格式：-NNNN owner group size date time name
+              const parts = stats.trim().split(/\s+/)
+              if (parts.length >= 9) {
+                permissions = parts[0]
+                // 判断文件类型
+                if (permissions.startsWith('d')) {
+                  type = 'directory'
+                } else if (permissions.startsWith('l')) {
+                  type = 'symlink'
+                }
+                
+                // 尝试提取owner和group
+                if (parts.length >= 9) {
+                  owner = parts[2] || ''
+                  group = parts[3] || ''
+                }
+              }
+            }
+            
+            // 构建完整路径
+            const fullPath = path === '.' ? item.filename : `${path}/${item.filename}`
+            
+            return {
+              name: item.filename,
+              path: fullPath,
+              type,
+              size: item.attrs?.size || 0,
+              permissions: permissions || '----------',
+              owner: owner || 'unknown',
+              group: group || 'unknown',
+              modifiedTime: item.attrs?.mtime ? item.attrs.mtime * 1000 : Date.now(),
+              accessedTime: item.attrs?.atime ? item.attrs.atime * 1000 : Date.now()
+            }
+          })
+          
+          console.log(`Found ${files.length} files in ${path}`)
+          resolve({
+            success: true,
+            path,
+            files
+          })
+        })
+      })
+    } catch (error) {
+      console.error(`Failed to get SFTP session for connection ${connectionId}:`, error)
+      return {
+        success: false,
+        path,
+        files: [],
+        error: error instanceof Error ? error.message : 'Failed to get SFTP session'
+      }
+    }
+  }
+
+  /**
+   * 上传文件到远程服务器
+   */
+  async uploadFile(
+    connectionId: string, 
+    localPath: string, 
+    remotePath: string
+  ): Promise<import('../shared/types').SFTPOperationResult> {
+    try {
+      console.log(`Uploading file: local=${localPath}, remote=${remotePath}`)
+      
+      // 检查本地文件是否存在
+      const fs = require('fs')
+      if (!fs.existsSync(localPath)) {
+        throw new Error(`Local file not found: ${localPath}`)
+      }
+
+      const stats = fs.statSync(localPath)
+      if (!stats.isFile()) {
+        throw new Error(`Local path is not a file: ${localPath}`)
+      }
+
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve) => {
+        // 获取远程文件写入流
+        const writeStream = sftp.createWriteStream(remotePath)
+        
+        // 创建本地文件读流
+        const readStream = fs.createReadStream(localPath)
+        
+        let transferred = 0
+        const fileSize = stats.size
+        
+        // 进度事件
+        readStream.on('data', (chunk: Buffer) => {
+          transferred += chunk.length
+          const progress = fileSize > 0 ? (transferred / fileSize) * 100 : 0
+          
+          // 发送进度事件（如果前端需要的话）
+          this.emit('transfer:progress', {
+            connectionId,
+            fileName: require('path').basename(localPath),
+            progress,
+            transferred,
+            total: fileSize,
+            type: 'upload'
+          })
+        })
+
+        // 错误处理
+        readStream.on('error', (err: Error) => {
+          console.error(`Read stream error for ${localPath}:`, err)
+          writeStream.destroy()
+          resolve({
+            success: false,
+            error: `Read stream error: ${err.message}`
+          })
+        })
+
+        writeStream.on('error', (err: Error) => {
+          console.error(`Write stream error for ${remotePath}:`, err)
+          readStream.destroy()
+          resolve({
+            success: false,
+            error: `Write stream error: ${err.message}`
+          })
+        })
+
+        writeStream.on('close', () => {
+          console.log(`Upload completed: ${localPath} → ${remotePath} (${transferred} bytes)`)
+          resolve({
+            success: true,
+            message: `File uploaded successfully (${transferred} bytes)`
+          })
+        })
+
+        // 连接流
+        readStream.pipe(writeStream)
+      })
+    } catch (error) {
+      console.error(`Upload failed for ${localPath}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Upload failed'
+      }
+    }
+  }
+
+  /**
+   * 从远程服务器下载文件
+   */
+  async downloadFile(
+    connectionId: string, 
+    remotePath: string, 
+    localPath: string
+  ): Promise<import('../shared/types').SFTPOperationResult> {
+    try {
+      console.log(`Downloading file: remote=${remotePath}, local=${localPath}`)
+      
+      const sftp = await this.getSFTP(connectionId)
+      const fs = require('fs')
+      const path = require('path')
+      
+      return new Promise((resolve) => {
+        // 获取文件信息以确定大小
+        sftp.stat(remotePath, (statErr: Error | undefined, stat: import('ssh2').Stats) => {
+          if (statErr) {
+            console.error(`Failed to stat remote file ${remotePath}:`, statErr)
+            resolve({
+              success: false,
+              error: `Failed to stat remote file: ${statErr.message}`
+            })
+            return
+          }
+
+          if (!stat.isFile()) {
+            resolve({
+              success: false,
+              error: `Remote path is not a file: ${remotePath}`
+            })
+            return
+          }
+
+          // 确保本地目录存在
+          const dir = path.dirname(localPath)
+          if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true })
+          }
+
+          // 获取远程文件读取流
+          const readStream = sftp.createReadStream(remotePath)
+          
+          // 创建本地文件写入流
+          const writeStream = fs.createWriteStream(localPath)
+          
+          let transferred = 0
+          const fileSize = stat.size
+          
+          // 进度事件
+          readStream.on('data', (chunk: Buffer) => {
+            transferred += chunk.length
+            const progress = fileSize > 0 ? (transferred / fileSize) * 100 : 0
+            
+            // 发送进度事件（如果前端需要的话）
+            this.emit('transfer:progress', {
+              connectionId,
+              fileName: path.basename(remotePath),
+              progress,
+              transferred,
+              total: fileSize,
+              type: 'download'
+            })
+          })
+
+          // 错误处理
+          readStream.on('error', (err: Error) => {
+            console.error(`Read stream error for ${remotePath}:`, err)
+            writeStream.destroy()
+            resolve({
+              success: false,
+              error: `Read stream error: ${err.message}`
+            })
+          })
+
+          writeStream.on('error', (err: Error) => {
+            console.error(`Write stream error for ${localPath}:`, err)
+            readStream.destroy()
+            resolve({
+              success: false,
+              error: `Write stream error: ${err.message}`
+            })
+          })
+
+          writeStream.on('close', () => {
+            console.log(`Download completed: ${remotePath} → ${localPath} (${transferred} bytes)`)
+            resolve({
+              success: true,
+              message: `File downloaded successfully (${transferred} bytes)`
+            })
+          })
+
+          // 连接流
+          readStream.pipe(writeStream)
+        })
+      })
+    } catch (error) {
+      console.error(`Download failed for ${remotePath}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Download failed'
+      }
+    }
+  }
+
+  /**
+   * 删除远程文件
+   */
+  async deleteFile(connectionId: string, path: string): Promise<import('../shared/types').SFTPOperationResult> {
+    try {
+      console.log(`Deleting remote file: ${path}`)
+      
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve) => {
+        sftp.unlink(path, (err) => {
+          if (err) {
+            console.error(`Failed to delete file ${path}:`, err)
+            resolve({
+              success: false,
+              error: `Failed to delete file: ${err.message}`
+            })
+            return
+          }
+          
+          console.log(`File deleted: ${path}`)
+          resolve({
+            success: true,
+            message: 'File deleted successfully'
+          })
+        })
+      })
+    } catch (error) {
+      console.error(`Delete failed for ${path}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Delete failed'
+      }
+    }
+  }
+
+  /**
+   * 重命名远程文件
+   */
+  async renameFile(
+    connectionId: string, 
+    oldPath: string, 
+    newPath: string
+  ): Promise<import('../shared/types').SFTPOperationResult> {
+    try {
+      console.log(`Renaming file: ${oldPath} → ${newPath}`)
+      
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve) => {
+        sftp.rename(oldPath, newPath, (err) => {
+          if (err) {
+            console.error(`Failed to rename file ${oldPath}:`, err)
+            resolve({
+              success: false,
+              error: `Failed to rename file: ${err.message}`
+            })
+            return
+          }
+          
+          console.log(`File renamed: ${oldPath} → ${newPath}`)
+          resolve({
+            success: true,
+            message: 'File renamed successfully'
+          })
+        })
+      })
+    } catch (error) {
+      console.error(`Rename failed for ${oldPath}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Rename failed'
+      }
+    }
+  }
+
+  /**
+   * 创建远程目录
+   */
+  async createDirectory(connectionId: string, path: string): Promise<import('../shared/types').SFTPOperationResult> {
+    try {
+      console.log(`Creating remote directory: ${path}`)
+      
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve) => {
+        sftp.mkdir(path, (err) => {
+          if (err) {
+            console.error(`Failed to create directory ${path}:`, err)
+            resolve({
+              success: false,
+              error: `Failed to create directory: ${err.message}`
+            })
+            return
+          }
+          
+          console.log(`Directory created: ${path}`)
+          resolve({
+            success: true,
+            message: 'Directory created successfully'
+          })
+        })
+      })
+    } catch (error) {
+      console.error(`Create directory failed for ${path}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Create directory failed'
+      }
+    }
+  }
+
+  /**
+   * 删除远程目录
+   */
+  async removeDirectory(connectionId: string, path: string): Promise<import('../shared/types').SFTPOperationResult> {
+    try {
+      console.log(`Removing remote directory: ${path}`)
+      
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve) => {
+        sftp.rmdir(path, (err) => {
+          if (err) {
+            console.error(`Failed to remove directory ${path}:`, err)
+            resolve({
+              success: false,
+              error: `Failed to remove directory: ${err.message}`
+            })
+            return
+          }
+          
+          console.log(`Directory removed: ${path}`)
+          resolve({
+            success: true,
+            message: 'Directory removed successfully'
+          })
+        })
+      })
+    } catch (error) {
+      console.error(`Remove directory failed for ${path}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Remove directory failed'
+      }
+    }
+  }
+
+  /**
+   * 获取文件统计信息
+   */
+  async getFileStats(connectionId: string, path: string): Promise<import('../shared/types').FileStats> {
+    try {
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve, reject) => {
+        sftp.stat(path, (err, stat) => {
+          if (err) {
+            reject(new Error(`Failed to get file stats for ${path}: ${err.message}`))
+            return
+          }
+          
+          const type: import('../shared/types').FileType = 
+            stat.isDirectory() ? 'directory' :
+            stat.isFile() ? 'file' :
+            stat.isSymbolicLink() ? 'symlink' : 'other'
+          
+          const fileStats: import('../shared/types').FileStats = {
+            name: require('path').basename(path),
+            path,
+            type,
+            size: stat.size,
+            permissions: this.parsePermissions(stat.mode),
+            owner: String(stat.uid),
+            group: String(stat.gid),
+            modifiedTime: stat.mtime ? stat.mtime * 1000 : Date.now(),
+            accessedTime: stat.atime ? stat.atime * 1000 : Date.now()
+          }
+          
+          resolve(fileStats)
+        })
+      })
+    } catch (error) {
+      throw error instanceof Error ? error : new Error('Failed to get file stats')
+    }
+  }
+
+  /**
+   * 将文件模式转换为权限字符串
+   */
+  private parsePermissions(mode: number): string {
+    const permissions = [
+      (mode & 0o4000) ? 's' : '-',
+      (mode & 0o2000) ? 's' : '-',
+      (mode & 0o1000) ? 't' : '-',
+      
+      (mode & 0o400) ? 'r' : '-',
+      (mode & 0o200) ? 'w' : '-',
+      (mode & 0o100) ? 'x' : '-',
+      
+      (mode & 0o040) ? 'r' : '-',
+      (mode & 0o020) ? 'w' : '-',
+      (mode & 0o010) ? 'x' : '-',
+      
+      (mode & 0o004) ? 'r' : '-',
+      (mode & 0o002) ? 'w' : '-',
+      (mode & 0o001) ? 'x' : '-'
+    ]
+    
+    // 处理setuid, setgid, sticky bit
+    if (permissions[0] === 's') permissions[0] = (mode & 0o400) ? 'S' : 's'
+    if (permissions[1] === 's') permissions[1] = (mode & 0o200) ? 'S' : 's'
+    if (permissions[2] === 't') permissions[2] = (mode & 0o100) ? 'T' : 't'
+    
+    return permissions.join('')
+  }
+
+  /**
    * 重新连接
    * 断开当前连接并尝试重新连接
    */

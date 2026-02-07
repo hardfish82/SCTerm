@@ -67,6 +67,10 @@ const electronAPI = {
     return () => ipcRenderer.removeListener('terminal:ready', handler)
   },
 
+  // File dialogs
+  openFileDialog: () => ipcRenderer.invoke('dialog:open-file'),
+  saveFileDialog: (defaultPath?: string) => ipcRenderer.invoke('dialog:save-file', { defaultPath }),
+
   // SFTP file management
   listDirectory: (params: IPCChannels['sftp:list']) => 
     ipcRenderer.invoke('sftp:list', params),
