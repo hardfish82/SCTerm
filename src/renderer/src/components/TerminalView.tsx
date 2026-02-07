@@ -175,6 +175,19 @@ function TerminalViewComponent({
     }
   }, [connectionId, isVisible])
 
+  // 当tab可见性变化时，自动聚焦终端
+  useEffect(() => {
+    if (isVisible && terminalInstanceRef.current) {
+      console.log(`Focusing terminal for ${connectionId} - tab is visible`)
+      // 延迟一点确保DOM已经完全渲染
+      setTimeout(() => {
+        if (terminalInstanceRef.current?.element) {
+          terminalInstanceRef.current.focus()
+        }
+      }, 50)
+    }
+  }, [isVisible, connectionId])
+
   useEffect(() => {
     const handleResize = () => {
       if (fitAddonRef.current) {

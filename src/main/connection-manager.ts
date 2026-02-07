@@ -973,18 +973,18 @@ export class ConnectionManager extends EventEmitter {
   // 更新资源指标
   private async updateResourceMetrics(connectionId: string): Promise<void> {
     try {
-      console.log(`[ResourceMonitor] Starting to update metrics for ${connectionId}`)
+      // console.log(`[ResourceMonitor] Starting to update metrics for ${connectionId}`)
       const metrics = await this.getResourceMetrics(connectionId)
       const connection = this.connections.get(connectionId)
       if (connection) {
         connection.resourceMetrics = metrics
         this.connections.set(connectionId, connection)
         this.emit('resource:metrics', { connectionId, metrics })
-        console.log(`[ResourceMonitor] Successfully updated metrics for ${connectionId}:`, {
-          cpu: metrics.cpu.usage,
-          memory: metrics.memory.usage,
-          disk: metrics.disk.usage
-        })
+        // console.log(`[ResourceMonitor] Successfully updated metrics for ${connectionId}:`, {
+        //   cpu: metrics.cpu.usage,
+        //   memory: metrics.memory.usage,
+        //   disk: metrics.disk.usage
+        // })
       } else {
         console.warn(`[ResourceMonitor] Connection ${connectionId} not found`)
       }
