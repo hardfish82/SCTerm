@@ -181,26 +181,11 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
   }
 
   // 处理文件上传
-  const handleFileUploadClick = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.click()
-    }
-  }
+  const handleFileUploadClick = async () => {
+    if (!connectionId) return
 
-  const handleFileUploadChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file || !connectionId) return
-
-    setShowUploadDialog(true)
-    setUploadFile(file)
-  }
-
-  const confirmUpload = async () => {
-    if (!uploadFile || !connectionId) return
-
-    setLoading(true)
     try {
-      // 使用Electron文件对话框获取本地文件路径
+      // 直接使用Electron文件对话框选择文件
       const electronAPI = getElectronAPI()
       const dialogResult = await electronAPI.openFileDialog()
       
@@ -212,9 +197,37 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       }
       
       const localPath = dialogResult.filePath
-      const remotePath = `${currentPath}/${uploadFile.name}`
+      const fileName = localPath.split('/').pop() || 'unknown'
+      
+      // 显示上传确认对话框
+      setUploadFile(new File([], fileName))
+      setShowUploadDialog(true)
+      
+      // 保存本地文件路径用于后续上传
+      // 这里我们使用ref来存储，因为File对象不能存储路径
+      const uploadInfo = {
+        localPath,
+        fileName
+      };
+      (window as any)._lastUploadInfo = uploadInfo
+      
+    } catch (err) {
+      console.error('File selection error:', err)
+      setError('选择文件失败')
+    }
+  }
+
+  const confirmUpload = async () => {
+    const uploadInfo = (window as any)._lastUploadInfo
+    if (!uploadInfo || !connectionId) return
+
+    setLoading(true)
+    try {
+      const { localPath, fileName } = uploadInfo
+      const remotePath = `${currentPath}/${fileName}`
       
       // 执行上传
+      const electronAPI = getElectronAPI()
       const result = await electronAPI.uploadFile({ 
         connectionId, 
         localPath, 
@@ -235,9 +248,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       setLoading(false)
       setShowUploadDialog(false)
       setUploadFile(null)
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''
-      }
+      delete (window as any)._lastUploadInfo
     }
   }
 
@@ -676,13 +687,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
         </div>
       )}
 
-      {/* 隐藏的文件输入 */}
-      <input
-        type="file"
-        ref={fileInputRef}
-        className="hidden"
-        onChange={handleFileUploadChange}
-      />
+      {/* 注意：我们不再使用隐藏的文件输入，而是直接使用Electron的对话框 */}
     </div>
   )
 }
