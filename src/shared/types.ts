@@ -46,6 +46,7 @@ export interface ConnectionInstance {
   hostId: string
   status: 'connecting' | 'connected' | 'disconnected' | 'error' | 'reconnecting'
   terminalId?: string
+  sftpEnabled?: boolean
   createdAt: number
   connectedAt?: number
   disconnectedAt?: number
@@ -119,6 +120,73 @@ export interface TerminalData {
   type: 'stdout' | 'stderr' | 'exit'
 }
 
+// SFTP file management types
+export type FileType = 'file' | 'directory' | 'symlink' | 'other'
+
+export interface FileEntry {
+  name: string
+  path: string
+  type: FileType
+  size: number
+  permissions: string
+  owner: string
+  group: string
+  modifiedTime: number
+  accessedTime: number
+}
+
+export type TransferStatus = 'pending' | 'uploading' | 'downloading' | 'success' | 'error' | 'cancelled'
+
+export interface TransferTask {
+  id: string
+  connectionId: string
+  fileName: string
+  localPath: string
+  remotePath: string
+  size: number
+  transferred: number
+  progress: number // 0-100
+  status: TransferStatus
+  speed: number // bytes per second
+  startTime: number
+  endTime?: number
+  error?: string
+  type: 'upload' | 'download'
+}
+
+export interface FileStats {
+  name: string
+  path: string
+  type: FileType
+  size: number
+  permissions: string
+  owner: string
+  group: string
+  modifiedTime: number
+  accessedTime: number
+}
+
+export interface SFTPServiceConfig {
+  enabled: boolean
+  autoSetup: boolean
+  maxConcurrentTransfers: number
+  chunkSize: number // bytes
+  timeout: number // milliseconds
+}
+
+export interface ListDirectoryResult {
+  path: string
+  files: FileEntry[]
+  success: boolean
+  error?: string
+}
+
+export interface SFTPOperationResult {
+  success: boolean
+  error?: string
+  message?: string
+}
+
 export interface IPCChannels {
   // Host management
   'host:create': HostConfig
@@ -147,4 +215,14 @@ export interface IPCChannels {
   'connection:status': { connectionId: string; status: ConnectionInstance['status']; error?: string }
   'terminal:ready': { connectionId: string; terminalId: string }
   'resource:metrics': { connectionId: string; metrics: ResourceMetrics }
+  
+  // SFTP file management
+  'sftp:list': { connectionId: string; path?: string }
+  'sftp:stats': { connectionId: string; path: string }
+  'sftp:upload': { connectionId: string; localPath: string; remotePath: string }
+  'sftp:download': { connectionId: string; remotePath: string; localPath: string }
+  'sftp:delete': { connectionId: string; path: string }
+  'sftp:rename': { connectionId: string; oldPath: string; newPath: string }
+  'sftp:mkdir': { connectionId: string; path: string }
+  'sftp:rmdir': { connectionId: string; path: string }
 }

@@ -1,0 +1,565 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+
+// 定义类型
+type FileType = 'file' | 'directory' | 'symlink'
+
+interface FileEntry {
+  name: string
+  type: FileType
+  size: number
+  modifiedTime: number
+  permissions: string
+}
+
+// 简化处理：使用类型断言避免复杂的全局类型定义
+const getElectronAPI = () => {
+  return (window as any).electronAPI
+}
+
+interface FileManagerProps {
+  connectionId: string | null
+  onClose?: () => void
+}
+
+export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose }) => {
+  const [currentPath, setCurrentPath] = useState<string>('.')
+  const [files, setFiles] = useState<FileEntry[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set())
+  const [showNewFolderDialog, setShowNewFolderDialog] = useState(false)
+  const [newFolderName, setNewFolderName] = useState('')
+  const [showUploadDialog, setShowUploadDialog] = useState(false)
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [pathHistory, setPathHistory] = useState<string[]>(['.'])
+
+  const isConnected = !!connectionId
+
+  // 获取文件图标
+  const getFileIcon = (fileType: FileType) => {
+    switch (fileType) {
+      case 'directory':
+        return (
+          <svg className="w-6 h-6 text-yellow-500" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M2 6a2 2 0 012-2h4l2 2h4a2 2 0 012 2v1H2V6z" clipRule="evenodd" />
+            <path d="M2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" />
+          </svg>
+        )
+      case 'symlink':
+        return (
+          <svg className="w-6 h-6 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z" clipRule="evenodd" />
+          </svg>
+        )
+      default:
+        return (
+          <svg className="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20">
+            <path fillRule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clipRule="evenodd" />
+          </svg>
+        )
+    }
+  }
+
+  // 格式化文件大小
+  const formatFileSize = (bytes: number): string => {
+    if (bytes === 0) return '0 B'
+    const units = ['B', 'KB', 'MB', 'GB', 'TB']
+    const i = Math.floor(Math.log(bytes) / Math.log(1024))
+    return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`
+  }
+
+  // 格式化日期
+  const formatDate = (timestamp: number): string => {
+    if (!timestamp) return '-'
+    const date = new Date(timestamp)
+    return date.toLocaleDateString() + ' ' + date.toLocaleTimeString()
+  }
+
+  // 检查是否支持SFTP
+  const checkSFTP = async () => {
+    if (!connectionId) return false
+    try {
+      const electronAPI = getElectronAPI()
+      const hasSFTP = await electronAPI.hasSFTP(connectionId)
+      if (!hasSFTP) {
+        setError('当前连接不支持SFTP文件传输')
+      }
+      return hasSFTP
+    } catch (err) {
+      setError('检查SFTP支持时出错')
+      return false
+    }
+  }
+
+  // 加载目录
+  const loadDirectory = useCallback(async (path: string = '.') => {
+    if (!connectionId) return
+
+    setLoading(true)
+    setError(null)
+
+    try {
+      const electronAPI = getElectronAPI()
+      const hasSFTP = await checkSFTP()
+      if (!hasSFTP) return
+
+      const result = await electronAPI.listDirectory({ 
+        connectionId, 
+        path: path === '.' ? undefined : path 
+      })
+
+      if (result.success) {
+        setFiles(result.files)
+        setCurrentPath(result.path)
+        // 添加到历史记录
+        if (!pathHistory.includes(result.path)) {
+          setPathHistory(prev => [...prev, result.path])
+        }
+      } else {
+        setError(result.error || '加载目录失败')
+      }
+    } catch (err) {
+      setError('加载目录时发生错误')
+    } finally {
+      setLoading(false)
+    }
+  }, [connectionId])
+
+  // 初始化时加载目录
+  useEffect(() => {
+    if (connectionId) {
+      loadDirectory()
+    } else {
+      setFiles([])
+      setCurrentPath('.')
+      setPathHistory(['.'])
+    }
+  }, [connectionId, loadDirectory])
+
+  // 处理文件选择
+  const handleFileSelect = (fileName: string) => {
+    const newSelected = new Set(selectedFiles)
+    if (newSelected.has(fileName)) {
+      newSelected.delete(fileName)
+    } else {
+      newSelected.add(fileName)
+    }
+    setSelectedFiles(newSelected)
+  }
+
+  // 导航到子目录
+  const navigateToDirectory = (fileName: string, isDirectory: boolean) => {
+    if (!isDirectory) return
+    
+    const newPath = currentPath === '.' ? fileName : `${currentPath}/${fileName}`
+    loadDirectory(newPath)
+  }
+
+  // 返回上一级目录
+  const navigateUp = () => {
+    if (currentPath === '.' || currentPath === '') return
+    
+    const parts = currentPath.split('/')
+    parts.pop()
+    const newPath = parts.length === 0 ? '.' : parts.join('/')
+    loadDirectory(newPath)
+  }
+
+  // 刷新当前目录
+  const refreshDirectory = () => {
+    loadDirectory(currentPath)
+  }
+
+  // 处理文件上传
+  const handleFileUploadClick = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.click()
+    }
+  }
+
+  const handleFileUploadChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file || !connectionId) return
+
+    setShowUploadDialog(true)
+    setUploadFile(file)
+  }
+
+  const confirmUpload = async () => {
+    if (!uploadFile || !connectionId) return
+
+    setLoading(true)
+    try {
+      // 在实际应用中，这里需要实现文件选择对话框
+      // 这里简化处理，直接使用文件名
+      const remotePath = `${currentPath}/${uploadFile.name}`
+      
+      // 注意：这里需要实现实际的本地文件路径选择和上传逻辑
+      // 由于浏览器安全限制，不能直接访问本地文件路径
+      // 需要在Electron中实现文件选择器
+      setError('文件上传功能需要Electron文件选择器实现')
+      // TODO: 实现文件选择器和完整上传逻辑
+      
+    } catch (err) {
+      setError('上传文件失败')
+    } finally {
+      setLoading(false)
+      setShowUploadDialog(false)
+      setUploadFile(null)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    }
+  }
+
+  // 处理文件下载
+  const handleDownload = async () => {
+    if (!connectionId || selectedFiles.size === 0) return
+
+    setLoading(true)
+    try {
+      // 这里简化处理，实际应用中需要实现文件保存对话框
+      const selectedFile = Array.from(selectedFiles)[0]
+      const file = files.find(f => f.name === selectedFile)
+      if (!file) return
+
+      // TODO: 实现文件选择器和完整下载逻辑
+      setError('文件下载功能需要Electron文件选择器实现')
+      
+    } catch (err) {
+      setError('下载文件失败')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 处理文件删除
+  const handleDelete = async () => {
+    if (!connectionId || selectedFiles.size === 0) return
+
+    if (!confirm(`确定要删除选中的 ${selectedFiles.size} 个文件吗？`)) return
+
+    setLoading(true)
+    try {
+      const electronAPI = getElectronAPI()
+      for (const fileName of selectedFiles) {
+        const file = files.find(f => f.name === fileName)
+        if (!file) continue
+
+        const fullPath = currentPath === '.' ? fileName : `${currentPath}/${fileName}`
+        const result = await electronAPI.deleteFile({ 
+          connectionId, 
+          path: fullPath 
+        })
+
+        if (!result.success) {
+          setError(`删除文件 ${fileName} 失败: ${result.error}`)
+          break
+        }
+      }
+
+      // 删除成功后刷新目录
+      refreshDirectory()
+      setSelectedFiles(new Set())
+    } catch (err) {
+      setError('删除文件失败')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 处理新建文件夹
+  const handleNewFolder = async () => {
+    if (!connectionId || !newFolderName.trim()) return
+
+    setLoading(true)
+    try {
+      const electronAPI = getElectronAPI()
+      const fullPath = currentPath === '.' ? newFolderName : `${currentPath}/${newFolderName}`
+      const result = await electronAPI.createDirectory({ 
+        connectionId, 
+        path: fullPath 
+      })
+
+      if (result.success) {
+        refreshDirectory()
+        setNewFolderName('')
+        setShowNewFolderDialog(false)
+      } else {
+        setError(`创建文件夹失败: ${result.error}`)
+      }
+    } catch (err) {
+      setError('创建文件夹失败')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 面包屑导航
+  const renderBreadcrumbs = () => {
+    const parts = currentPath === '.' ? [] : currentPath.split('/')
+    
+    const navigateTo = (index: number) => {
+      if (index === -1) {
+        loadDirectory('.')
+      } else {
+        const path = parts.slice(0, index + 1).join('/')
+        loadDirectory(path)
+      }
+    }
+
+    return (
+      <nav className="flex items-center space-x-2 text-sm">
+        <button
+          onClick={() => navigateTo(-1)}
+          className="px-2 py-1 hover:bg-gray-100 rounded"
+        >
+          根目录
+        </button>
+        {parts.map((part, index) => (
+          <React.Fragment key={index}>
+            <span>/</span>
+            <button
+              onClick={() => navigateTo(index)}
+              className="px-2 py-1 hover:bg-gray-100 rounded"
+            >
+              {part}
+            </button>
+          </React.Fragment>
+        ))}
+      </nav>
+    )
+  }
+
+  if (!isConnected) {
+    return (
+      <div className="h-full flex items-center justify-center">
+        <div className="text-center">
+          <svg className="w-12 h-12 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <p className="mt-2 text-gray-600">请先建立连接</p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="h-full flex flex-col">
+      {/* 工具栏 */}
+      <div className="flex items-center justify-between p-3 border-b">
+        <div className="flex-1">
+          {renderBreadcrumbs()}
+        </div>
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={navigateUp}
+            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded"
+            disabled={currentPath === '.' || currentPath === ''}
+          >
+            上级
+          </button>
+          <button
+            onClick={refreshDirectory}
+            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded"
+          >
+            刷新
+          </button>
+          <button
+            onClick={handleFileUploadClick}
+            className="px-3 py-1 bg-blue-500 text-white hover:bg-blue-600 rounded"
+          >
+            上传
+          </button>
+          <button
+            onClick={handleDownload}
+            className="px-3 py-1 bg-green-500 text-white hover:bg-green-600 rounded"
+            disabled={selectedFiles.size === 0}
+          >
+            下载
+          </button>
+          <button
+            onClick={() => setShowNewFolderDialog(true)}
+            className="px-3 py-1 bg-yellow-500 text-white hover:bg-yellow-600 rounded"
+          >
+            新建文件夹
+          </button>
+          <button
+            onClick={handleDelete}
+            className="px-3 py-1 bg-red-500 text-white hover:bg-red-600 rounded"
+            disabled={selectedFiles.size === 0}
+          >
+            删除
+          </button>
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="px-3 py-1 bg-gray-500 text-white hover:bg-gray-600 rounded"
+            >
+              关闭
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 错误显示 */}
+      {error && (
+        <div className="p-3 bg-red-50 text-red-700">
+          <div className="flex items-center">
+            <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
+              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+            </svg>
+            {error}
+          </div>
+        </div>
+      )}
+
+      {/* 文件列表 */}
+      <div className="flex-1 overflow-auto">
+        {loading ? (
+          <div className="h-full flex items-center justify-center">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto"></div>
+              <p className="mt-2 text-gray-600">加载中...</p>
+            </div>
+          </div>
+        ) : files.length === 0 ? (
+          <div className="h-full flex items-center justify-center">
+            <div className="text-center">
+              <svg className="w-12 h-12 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              <p className="mt-2 text-gray-600">文件夹为空</p>
+            </div>
+          </div>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="w-10 px-4 py-2 text-left"></th>
+                <th className="px-4 py-2 text-left">名称</th>
+                <th className="px-4 py-2 text-left">大小</th>
+                <th className="px-4 py-2 text-left">修改时间</th>
+                <th className="px-4 py-2 text-left">权限</th>
+              </tr>
+            </thead>
+            <tbody>
+              {files.map((file) => (
+                <tr 
+                  key={file.name} 
+                  className={`border-t hover:bg-gray-50 ${selectedFiles.has(file.name) ? 'bg-blue-50' : ''}`}
+                  onClick={() => handleFileSelect(file.name)}
+                  onDoubleClick={() => navigateToDirectory(file.name, file.type === 'directory')}
+                >
+                  <td className="px-4 py-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedFiles.has(file.name)}
+                      onChange={() => handleFileSelect(file.name)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </td>
+                  <td className="px-4 py-2">
+                    <div className="flex items-center">
+                      {getFileIcon(file.type)}
+                      <span className="ml-2">{file.name}</span>
+                      {file.type === 'directory' && <span className="ml-1 text-gray-500">/</span>}
+                    </div>
+                  </td>
+                  <td className="px-4 py-2">
+                    {file.type === 'directory' ? '-' : formatFileSize(file.size)}
+                  </td>
+                  <td className="px-4 py-2">
+                    {formatDate(file.modifiedTime)}
+                  </td>
+                  <td className="px-4 py-2 font-mono">
+                    {file.permissions}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* 状态栏 */}
+      <div className="p-3 border-t text-sm text-gray-600">
+        {files.length} 个项目，已选中 {selectedFiles.size} 个
+      </div>
+
+      {/* 新建文件夹对话框 */}
+      {showNewFolderDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+          <div className="bg-white p-6 rounded shadow-lg">
+            <h3 className="text-lg font-medium mb-4">新建文件夹</h3>
+            <input
+              type="text"
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="输入文件夹名称"
+              className="w-full px-3 py-2 border rounded mb-4"
+              autoFocus
+            />
+            <div className="flex justify-end space-x-2">
+              <button
+                onClick={() => {
+                  setShowNewFolderDialog(false)
+                  setNewFolderName('')
+                }}
+                className="px-4 py-2 border rounded hover:bg-gray-100"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleNewFolder}
+                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                disabled={!newFolderName.trim()}
+              >
+                创建
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 文件上传对话框 */}
+      {showUploadDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+          <div className="bg-white p-6 rounded shadow-lg">
+            <h3 className="text-lg font-medium mb-4">上传文件</h3>
+            <div className="mb-4">
+              <p className="mb-2">文件: {uploadFile?.name}</p>
+              <p className="text-sm text-gray-600">大小: {uploadFile ? formatFileSize(uploadFile.size) : '0 B'}</p>
+            </div>
+            <div className="flex justify-end space-x-2">
+              <button
+                onClick={() => {
+                  setShowUploadDialog(false)
+                  setUploadFile(null)
+                }}
+                className="px-4 py-2 border rounded hover:bg-gray-100"
+              >
+                取消
+              </button>
+              <button
+                onClick={confirmUpload}
+                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+              >
+                上传
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 隐藏的文件输入 */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        className="hidden"
+        onChange={handleFileUploadChange}
+      />
+    </div>
+  )
+}

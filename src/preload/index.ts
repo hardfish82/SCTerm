@@ -65,7 +65,36 @@ const electronAPI = {
     const handler = (_: unknown, data: IPCChannels['terminal:ready']) => callback(data)
     ipcRenderer.on('terminal:ready', handler)
     return () => ipcRenderer.removeListener('terminal:ready', handler)
-  }
+  },
+
+  // SFTP file management
+  listDirectory: (params: IPCChannels['sftp:list']) => 
+    ipcRenderer.invoke('sftp:list', params),
+  
+  getFileStats: (params: IPCChannels['sftp:stats']) => 
+    ipcRenderer.invoke('sftp:stats', params),
+  
+  uploadFile: (params: IPCChannels['sftp:upload']) => 
+    ipcRenderer.invoke('sftp:upload', params),
+  
+  downloadFile: (params: IPCChannels['sftp:download']) => 
+    ipcRenderer.invoke('sftp:download', params),
+  
+  deleteFile: (params: IPCChannels['sftp:delete']) => 
+    ipcRenderer.invoke('sftp:delete', params),
+  
+  renameFile: (params: IPCChannels['sftp:rename']) => 
+    ipcRenderer.invoke('sftp:rename', params),
+  
+  createDirectory: (params: IPCChannels['sftp:mkdir']) => 
+    ipcRenderer.invoke('sftp:mkdir', params),
+  
+  removeDirectory: (params: IPCChannels['sftp:rmdir']) => 
+    ipcRenderer.invoke('sftp:rmdir', params),
+  
+  // 添加检查SFTP是否支持的API
+  hasSFTP: (connectionId: string) => 
+    ipcRenderer.invoke('sftp:has', { connectionId })
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)
