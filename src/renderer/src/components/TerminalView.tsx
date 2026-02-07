@@ -10,12 +10,14 @@ interface TerminalViewProps {
   connectionId: string
   connection?: ConnectionInstance
   isVisible?: boolean
+  onCurrentPathChange?: (path: string) => void
 }
 
 function TerminalViewComponent({
   connectionId,
   connection,
-  isVisible = true
+  isVisible = true,
+  onCurrentPathChange
 }: TerminalViewProps): React.ReactElement {
   const terminalRef = useRef<HTMLDivElement>(null)
   const terminalInstanceRef = useRef<Terminal | null>(null)
@@ -90,12 +92,29 @@ function TerminalViewComponent({
       terminal = newTerminal
     }
 
-    // Handle terminal input (only set up once)
-    if (shouldInitialize) {
-      terminal.onData((data) => {
-        window.electronAPI.writeToTerminal({ connectionId, data })
-      })
-    }
+  // Handle terminal input (only set up once)
+  if (shouldInitialize) {
+    terminal.onData((data) => {
+      window.electronAPI.writeToTerminal({ connectionId, data })
+      
+      // 检测cd命令来更新路径
+      if (onCurrentPathChange && data.startsWith('cd ')) {
+        // 延迟后通过SFTP获取当前路径（不在终端显示）
+        setTimeout(async () => {
+          try {
+            // 通过SFTP获取当前工作目录
+            const result = await window.electronAPI.listDirectory({ connectionId })
+            if (result.success && result.path) {
+              console.log('通过SFTP检测到路径变化:', result.path)
+              onCurrentPathChange(result.path)
+            }
+          } catch (error) {
+            console.error('获取当前路径失败:', error)
+          }
+        }, 500) // 给cd命令一些执行时间
+      }
+    })
+  }
 
     // Handle terminal resize
     const resizeObserver = new ResizeObserver(() => {
@@ -140,6 +159,16 @@ function TerminalViewComponent({
 
         if (type === 'stdout') {
           terminalInstanceRef.current.write(terminalData)
+          
+          // 尝试从输出中解析路径
+          if (onCurrentPathChange && terminalData.includes('CLEANTERM_PWD:')) {
+            const match = terminalData.match(/CLEANTERM_PWD:(.+)/)
+            if (match && match[1]) {
+              const path = match[1].trim()
+              console.log('检测到路径变化:', path)
+              onCurrentPathChange(path)
+            }
+          }
         } else if (type === 'stderr') {
           terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
         }
@@ -152,6 +181,18 @@ function TerminalViewComponent({
         // 无论是否可见，都更新连接状态
         if (data.connectionId === connectionId) {
           setIsConnected(data.status === 'connected')
+
+          // 连接成功后获取当前路径
+          if (data.status === 'connected' && onCurrentPathChange) {
+            // 延迟一点时间，确保终端已初始化
+            setTimeout(() => {
+              // 发送获取当前路径的命令
+              window.electronAPI.writeToTerminal({ 
+                connectionId, 
+                data: 'pwd && echo "CLEANTERM_PWD:$(pwd)"\n' 
+              })
+            }, 500)
+          }
 
           // 只有当tab可见时才显示断开/错误消息
           if (isVisible && terminalInstanceRef.current) {
@@ -173,7 +214,7 @@ function TerminalViewComponent({
       // Don't dispose terminal when component unmounts, keep it alive for tab switching
       // Only cleanup observers and listeners
     }
-  }, [connectionId, isVisible])
+  }, [connectionId, isVisible, onCurrentPathChange])
 
   // 当tab可见性变化时，自动聚焦终端
   useEffect(() => {

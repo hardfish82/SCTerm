@@ -85,6 +85,7 @@ function MergedLayoutComponent({
   // }, [isFileManagerOpen])
   const [isDraggingHostManager, setIsDraggingHostManager] = useState(false)
   const [isDraggingFileManager, setIsDraggingFileManager] = useState(false)
+  const [fileManagerCurrentPath, setFileManagerCurrentPath] = useState<string>('.')
   
   // 拖拽手柄引用
   const dragStartXRef = useRef<number>(0)
@@ -433,6 +434,12 @@ function MergedLayoutComponent({
                       connectionId={tab.connectionId}
                       connection={connections.find((c) => c.id === tab.connectionId)}
                       isVisible={activeTerminalTab === tab.id}
+                      onCurrentPathChange={(path) => {
+                        // 当终端路径变化时，更新文件管理器的路径
+                        if (isFileManagerOpen && tab.connectionId === getActiveConnection()?.id) {
+                          setFileManagerCurrentPath(path)
+                        }
+                      }}
                     />
                   </div>
                 ))}
@@ -500,6 +507,8 @@ function MergedLayoutComponent({
               <FileManager
                 connectionId={getActiveConnection()!.id}
                 onClose={() => setIsFileManagerOpen(false)}
+                currentPath={fileManagerCurrentPath}
+                onPathChange={setFileManagerCurrentPath}
               />
             </div>
           </div>

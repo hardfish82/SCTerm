@@ -19,10 +19,17 @@ const getElectronAPI = () => {
 interface FileManagerProps {
   connectionId: string | null
   onClose?: () => void
+  currentPath?: string
+  onPathChange?: (path: string) => void
 }
 
-export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose }) => {
-  const [currentPath, setCurrentPath] = useState<string>('.')
+export const FileManager: React.FC<FileManagerProps> = ({ 
+  connectionId, 
+  onClose,
+  currentPath: externalCurrentPath,
+  onPathChange 
+}) => {
+  const [currentPath, setCurrentPath] = useState<string>(externalCurrentPath || '.')
   const [files, setFiles] = useState<FileEntry[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -94,18 +101,38 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
     }
   }
 
+  // 检查SFTP支持并设置错误状态
+  const checkSFTPAndSetError = async (): Promise<boolean> => {
+    if (!connectionId) return false
+    const hasSFTP = await checkSFTP()
+    if (!hasSFTP) {
+      setError('当前连接不支持SFTP文件传输。请确保SSH连接已成功建立，并且远程服务器支持SFTP。')
+      setFiles([]) // 清空文件列表
+    } else {
+      setError(null) // 清除任何现有错误
+    }
+    return hasSFTP
+  }
+
   // 加载目录
-  const loadDirectory = useCallback(async (path: string = '.') => {
+  const loadDirectory = useCallback(async (path: string = '.', showSFTPError: boolean = false) => {
     if (!connectionId) return
 
     setLoading(true)
-    setError(null)
+    if (!showSFTPError) {
+      setError(null) // 初始化时不显示错误
+    }
 
     try {
+      // 首先检查SFTP支持
       const electronAPI = getElectronAPI()
       const hasSFTP = await checkSFTP()
+      
       if (!hasSFTP) {
-        setError('当前连接不支持SFTP文件传输。请确保SSH连接已成功建立，并且远程服务器支持SFTP。')
+        if (showSFTPError) {
+          setError('当前连接不支持SFTP文件传输。请确保SSH连接已成功建立，并且远程服务器支持SFTP。')
+        }
+        setFiles([]) // 清空文件列表
         return
       }
 
@@ -116,11 +143,17 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
       if (result.success) {
         setFiles(result.files)
-        setCurrentPath(result.path)
-        // 添加到历史记录
-        if (!pathHistory.includes(result.path)) {
-          setPathHistory(prev => [...prev, result.path])
+        const newPath = result.path
+        setCurrentPath(newPath)
+        // 通知父组件路径变化
+        if (onPathChange && newPath !== externalCurrentPath) {
+          onPathChange(newPath)
         }
+        // 添加到历史记录
+        if (!pathHistory.includes(newPath)) {
+          setPathHistory(prev => [...prev, newPath])
+        }
+        setError(null) // 成功时清除错误
       } else {
         // 检查是否是实现问题
         if (result.error?.includes('not implemented')) {
@@ -136,16 +169,26 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
     }
   }, [connectionId])
 
-  // 初始化时加载目录
+  // 监听外部路径变化
+  useEffect(() => {
+    if (externalCurrentPath && externalCurrentPath !== currentPath) {
+      setCurrentPath(externalCurrentPath)
+      if (connectionId) {
+        loadDirectory(externalCurrentPath, false) // 外部路径变化时不显示SFTP错误
+      }
+    }
+  }, [externalCurrentPath, connectionId, currentPath, loadDirectory])
+
+  // 初始化时加载目录（不显示SFTP错误）
   useEffect(() => {
     if (connectionId) {
-      loadDirectory()
+      loadDirectory(externalCurrentPath || '.', false) // 使用外部路径或默认值
     } else {
       setFiles([])
       setCurrentPath('.')
       setPathHistory(['.'])
     }
-  }, [connectionId, loadDirectory])
+  }, [connectionId, loadDirectory, externalCurrentPath])
 
   // 处理文件选择
   const handleFileSelect = (fileName: string) => {
@@ -163,7 +206,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
     if (!isDirectory) return
     
     const newPath = currentPath === '.' ? fileName : `${currentPath}/${fileName}`
-    loadDirectory(newPath)
+    loadDirectory(newPath, true) // 导航时也显示SFTP错误
   }
 
   // 返回上一级目录
@@ -173,12 +216,12 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
     const parts = currentPath.split('/')
     parts.pop()
     const newPath = parts.length === 0 ? '.' : parts.join('/')
-    loadDirectory(newPath)
+    loadDirectory(newPath, true) // 导航时也显示SFTP错误
   }
 
-  // 刷新当前目录
+  // 刷新当前目录（显示SFTP错误）
   const refreshDirectory = () => {
-    loadDirectory(currentPath)
+    loadDirectory(currentPath, true) // 刷新时显示SFTP错误
   }
 
   // 处理文件上传

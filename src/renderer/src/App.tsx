@@ -37,8 +37,8 @@ declare global {
       onConnectionStatus: (
         callback: (data: { connectionId: string; status: ConnectionInstance['status'] }) => void
       ) => () => void
-      writeToTerminal: (connectionId: string, data: string) => Promise<void>
-      resizeTerminal: (connectionId: string, cols: number, rows: number) => Promise<void>
+      writeToTerminal: (data: { connectionId: string; data: string }) => Promise<void>
+      resizeTerminal: (data: { connectionId: string; cols: number; rows: number }) => Promise<void>
       onTerminalData: (
         callback: (data: {
           connectionId: string
