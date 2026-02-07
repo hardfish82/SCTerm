@@ -322,9 +322,15 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       <nav className="flex items-center space-x-2 text-sm">
         <button
           onClick={() => navigateTo(-1)}
-          className="px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-700 dark:text-gray-300"
+          className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-700 dark:text-gray-300 relative group"
+          title="返回根目录"
         >
-          根目录
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+          </svg>
+          <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+            返回根目录
+          </span>
         </button>
         {parts.map((part, index) => (
           <React.Fragment key={index}>
@@ -361,52 +367,94 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
         <div className="flex-1">
           {renderBreadcrumbs()}
         </div>
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-1">
           <button
             onClick={navigateUp}
-            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300"
+            className="p-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300 relative group"
             disabled={currentPath === '.' || currentPath === ''}
+            title="上级目录"
           >
-            上级
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+              上级目录
+            </span>
           </button>
           <button
             onClick={refreshDirectory}
-            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300"
+            className="p-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300 relative group"
+            title="刷新"
           >
-            刷新
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+              刷新
+            </span>
           </button>
           <button
             onClick={handleFileUploadClick}
-            className="px-3 py-1 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded"
+            className="p-2 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded relative group"
+            title="上传文件"
           >
-            上传
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+              上传文件
+            </span>
           </button>
           <button
             onClick={handleDownload}
-            className="px-3 py-1 bg-green-500 hover:bg-green-600 dark:bg-green-600 dark:hover:bg-green-700 text-white rounded"
+            className="p-2 bg-green-500 hover:bg-green-600 dark:bg-green-600 dark:hover:bg-green-700 text-white rounded relative group"
             disabled={selectedFiles.size === 0}
+            title="下载文件"
           >
-            下载
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+              下载文件
+            </span>
           </button>
           <button
             onClick={() => setShowNewFolderDialog(true)}
-            className="px-3 py-1 bg-yellow-500 hover:bg-yellow-600 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white rounded"
+            className="p-2 bg-yellow-500 hover:bg-yellow-600 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white rounded relative group"
+            title="新建文件夹"
           >
-            新建文件夹
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+            </svg>
+            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+              新建文件夹
+            </span>
           </button>
           <button
             onClick={handleDelete}
-            className="px-3 py-1 bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded"
+            className="p-2 bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded relative group"
             disabled={selectedFiles.size === 0}
+            title="删除文件"
           >
-            删除
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+              删除文件
+            </span>
           </button>
           {onClose && (
             <button
               onClick={onClose}
-              className="px-3 py-1 bg-gray-500 hover:bg-gray-600 dark:bg-gray-600 dark:hover:bg-gray-700 text-white rounded"
+              className="p-2 bg-gray-500 hover:bg-gray-600 dark:bg-gray-600 dark:hover:bg-gray-700 text-white rounded relative group"
+              title="关闭文件管理器"
             >
-              关闭
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+              <span className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                关闭文件管理器
+              </span>
             </button>
           )}
         </div>
@@ -442,54 +490,66 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
               <p className="mt-2 text-gray-600 dark:text-gray-400">文件夹为空</p>
             </div>
           </div>
-        ) : (
-          <table className="w-full">
-            <thead className="bg-gray-50 dark:bg-gray-800">
-              <tr>
-                <th className="w-10 px-4 py-2 text-left text-gray-700 dark:text-gray-300"></th>
-                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">名称</th>
-                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">大小</th>
-                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">修改时间</th>
-                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">权限</th>
-              </tr>
-            </thead>
-            <tbody>
-              {files.map((file) => (
-                <tr 
-                  key={file.name} 
-                  className={`border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 ${selectedFiles.has(file.name) ? 'bg-blue-50 dark:bg-blue-900/30' : ''}`}
-                  onClick={() => handleFileSelect(file.name)}
-                  onDoubleClick={() => navigateToDirectory(file.name, file.type === 'directory')}
-                >
-                  <td className="px-4 py-2">
-                    <input
-                      type="checkbox"
-                      checked={selectedFiles.has(file.name)}
-                      onChange={() => handleFileSelect(file.name)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="accent-blue-500"
-                    />
-                  </td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center">
-                      {getFileIcon(file.type)}
-                      <span className="ml-2 text-gray-900 dark:text-gray-100">{file.name}</span>
-                      {file.type === 'directory' && <span className="ml-1 text-gray-500 dark:text-gray-400">/</span>}
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300">
-                    {file.type === 'directory' ? '-' : formatFileSize(file.size)}
-                  </td>
-                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300">
-                    {formatDate(file.modifiedTime)}
-                  </td>
-                  <td className="px-4 py-2 font-mono text-gray-700 dark:text-gray-300">
-                    {file.permissions}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-full">
+                <thead className="bg-gray-50 dark:bg-gray-800">
+                  <tr>
+                    <th className="w-8 px-2 py-2 text-left text-gray-700 dark:text-gray-300"></th>
+                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 min-w-40">名称</th>
+                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-20">大小</th>
+                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-32">修改时间</th>
+                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-24">权限</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {files.map((file) => (
+                    <tr 
+                      key={file.name} 
+                      className={`border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 ${selectedFiles.has(file.name) ? 'bg-blue-50 dark:bg-blue-900/30' : ''}`}
+                      onClick={() => handleFileSelect(file.name)}
+                      onDoubleClick={() => navigateToDirectory(file.name, file.type === 'directory')}
+                    >
+                      <td className="px-2 py-2">
+                        <input
+                          type="checkbox"
+                          checked={selectedFiles.has(file.name)}
+                          onChange={() => handleFileSelect(file.name)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="accent-blue-500"
+                        />
+                      </td>
+                      <td className="px-2 py-2 min-w-40 max-w-xs">
+                        <div className="flex items-center min-w-0">
+                          {getFileIcon(file.type)}
+                          <div className="ml-2 min-w-0 flex-1">
+                            <span 
+                              className="text-gray-900 dark:text-gray-100 truncate block relative group"
+                              title={file.name}
+                            >
+                              {file.name}
+                              <span className="absolute -top-8 left-0 px-2 py-1 bg-gray-800 dark:bg-gray-700 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10 pointer-events-none">
+                                {file.name}
+                              </span>
+                            </span>
+                          </div>
+                          {file.type === 'directory' && <span className="ml-1 text-gray-500 dark:text-gray-400 flex-shrink-0">/</span>}
+                        </div>
+                      </td>
+                      <td className="px-2 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-20">
+                        {file.type === 'directory' ? '-' : formatFileSize(file.size)}
+                      </td>
+                      <td className="px-2 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-32">
+                        {formatDate(file.modifiedTime)}
+                      </td>
+                      <td className="px-2 py-2 font-mono text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-24">
+                        {file.permissions}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
         )}
       </div>
 

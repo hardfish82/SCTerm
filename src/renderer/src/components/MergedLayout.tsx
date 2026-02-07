@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react'
+import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { HostManager } from './HostManager'
 import { TerminalView } from './TerminalView'
 import { SettingsPanel } from './SettingsPanel'
@@ -68,6 +68,65 @@ function MergedLayoutComponent({
   const [isHostManagerOpen, setIsHostManagerOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isFileManagerOpen, setIsFileManagerOpen] = useState(false)
+  const [hostManagerWidth, setHostManagerWidth] = useState<number>(600) // 默认600px，确保完整显示文件属性（修改时间、权限等）
+  const [fileManagerWidth, setFileManagerWidth] = useState<number>(600) // 默认600px，确保完整显示文件属性（修改时间、权限等）
+
+  // 切换侧边栏时重置宽度（可选功能，这里先注释掉）
+  // useEffect(() => {
+  //   if (!isHostManagerOpen) {
+  //     setHostManagerWidth(600)
+  //   }
+  // }, [isHostManagerOpen])
+
+  // useEffect(() => {
+  //   if (!isFileManagerOpen) {
+  //     setFileManagerWidth(600)
+  //   }
+  // }, [isFileManagerOpen])
+  const [isDraggingHostManager, setIsDraggingHostManager] = useState(false)
+  const [isDraggingFileManager, setIsDraggingFileManager] = useState(false)
+  
+  // 拖拽手柄引用
+  const dragStartXRef = useRef<number>(0)
+  const dragStartWidthRef = useRef<number>(0)
+
+  // 从本地存储加载宽度设置
+  useEffect(() => {
+    const savedHostManagerWidth = localStorage.getItem('hostManagerWidth')
+    const savedFileManagerWidth = localStorage.getItem('fileManagerWidth')
+    
+    if (savedHostManagerWidth) {
+      const width = parseInt(savedHostManagerWidth, 10)
+      if (!isNaN(width) && width >= 200 && width <= 1200) {
+        setHostManagerWidth(width)
+      }
+    }
+    
+    if (savedFileManagerWidth) {
+      const width = parseInt(savedFileManagerWidth, 10)
+      if (!isNaN(width) && width >= 200 && width <= 1200) {
+        setFileManagerWidth(width)
+      }
+    }
+  }, [])
+
+  // 保存宽度设置到本地存储
+  const saveWidthToLocalStorage = useCallback((type: 'hostManager' | 'fileManager', width: number) => {
+    localStorage.setItem(`${type}Width`, width.toString())
+  }, [])
+
+  // 监听宽度变化并保存
+  useEffect(() => {
+    if (hostManagerWidth !== 600) {
+      saveWidthToLocalStorage('hostManager', hostManagerWidth)
+    }
+  }, [hostManagerWidth, saveWidthToLocalStorage])
+
+  useEffect(() => {
+    if (fileManagerWidth !== 600) {
+      saveWidthToLocalStorage('fileManager', fileManagerWidth)
+    }
+  }, [fileManagerWidth, saveWidthToLocalStorage])
 
   // 获取当前活动连接
   const getActiveConnection = () => {
@@ -89,6 +148,63 @@ function MergedLayoutComponent({
     console.log('Found connection:', connection?.id, connection?.status)
     return connection
   }
+
+  // 主机管理器拖拽处理函数
+  const startHostManagerDrag = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setIsDraggingHostManager(true)
+    dragStartXRef.current = e.clientX
+    dragStartWidthRef.current = hostManagerWidth
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+  }, [hostManagerWidth])
+
+  // 文件管理器拖拽处理函数
+  const startFileManagerDrag = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    setIsDraggingFileManager(true)
+    dragStartXRef.current = e.clientX
+    dragStartWidthRef.current = fileManagerWidth
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+  }, [fileManagerWidth])
+
+  // 停止拖拽
+  const stopDragging = useCallback(() => {
+    setIsDraggingHostManager(false)
+    setIsDraggingFileManager(false)
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+  }, [])
+
+    // 处理全局拖拽
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (isDraggingHostManager) {
+        const deltaX = e.clientX - dragStartXRef.current
+        const newWidth = Math.max(300, Math.min(1200, dragStartWidthRef.current - deltaX))
+        setHostManagerWidth(newWidth)
+      } else if (isDraggingFileManager) {
+        const deltaX = e.clientX - dragStartXRef.current
+        const newWidth = Math.max(300, Math.min(1200, dragStartWidthRef.current - deltaX))
+        setFileManagerWidth(newWidth)
+      }
+    }
+
+    const handleMouseUp = () => {
+      stopDragging()
+    }
+
+    if (isDraggingHostManager || isDraggingFileManager) {
+      document.addEventListener('mousemove', handleMouseMove)
+      document.addEventListener('mouseup', handleMouseUp)
+      
+      return () => {
+        document.removeEventListener('mousemove', handleMouseMove)
+        document.removeEventListener('mouseup', handleMouseUp)
+      }
+    }
+  }, [isDraggingHostManager, isDraggingFileManager, stopDragging])
 
   // 处理连接主机
   const handleConnectHost = useCallback(
@@ -342,25 +458,49 @@ function MergedLayoutComponent({
 
         {/* 右侧主机管理侧边栏弹窗 */}
         {isHostManagerOpen && (
-          <div className="w-80 border-l border-gray-700 overflow-y-auto bg-gray-900">
-            <HostManager
-              hosts={hosts}
-              onCreateHost={onCreateHost}
-              onUpdateHost={onUpdateHost}
-              onDeleteHost={onDeleteHost}
-              onConnect={handleConnectHost}
-              onRefresh={onRefreshHosts}
-            />
+          <div className="flex" style={{ width: `${hostManagerWidth}px` }}>
+            {/* 拖拽手柄 */}
+            <div
+              className="w-2 cursor-col-resize hover:bg-primary-500 bg-gray-700 transition-colors relative group z-10"
+              onMouseDown={startHostManagerDrag}
+              title="拖动调整宽度"
+            >
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="w-0.5 h-12 bg-gray-500 rounded-full group-hover:bg-primary-400"></div>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-gray-900">
+              <HostManager
+                hosts={hosts}
+                onCreateHost={onCreateHost}
+                onUpdateHost={onUpdateHost}
+                onDeleteHost={onDeleteHost}
+                onConnect={handleConnectHost}
+                onRefresh={onRefreshHosts}
+              />
+            </div>
           </div>
         )}
 
         {/* 右侧文件管理器侧边栏弹窗 */}
         {isFileManagerOpen && getActiveConnection() && (
-          <div className="w-80 border-l border-gray-700 overflow-y-auto bg-gray-900">
-            <FileManager
-              connectionId={getActiveConnection()!.id}
-              onClose={() => setIsFileManagerOpen(false)}
-            />
+          <div className="flex" style={{ width: `${fileManagerWidth}px` }}>
+            {/* 拖拽手柄 */}
+            <div
+              className="w-2 cursor-col-resize hover:bg-primary-500 bg-gray-700 transition-colors relative group z-10"
+              onMouseDown={startFileManagerDrag}
+              title="拖动调整宽度"
+            >
+              <div className="absolute inset-0 flex items-center justify-center">
+                <div className="w-0.5 h-12 bg-gray-500 rounded-full group-hover:bg-primary-400"></div>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto bg-gray-900">
+              <FileManager
+                connectionId={getActiveConnection()!.id}
+                onClose={() => setIsFileManagerOpen(false)}
+              />
+            </div>
           </div>
         )}
       </main>
