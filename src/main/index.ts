@@ -4,6 +4,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { HostManager } from './host-manager'
 import { ConnectionManager } from './connection-manager'
 import { ConfigManager } from './config-manager'
+import { FileType } from '../shared/types'
 
 // GPU优化配置
 function configureGPUOptimizations(): void {
@@ -274,4 +275,145 @@ function setupIPCHandlers(
   // Config management
   ipcMain.handle('config:get', () => configManager.getConfig())
   ipcMain.handle('config:update', (_, config) => configManager.updateConfig(config))
+
+  // SFTP file management
+  ipcMain.handle('sftp:has', (_, { connectionId }) => {
+    console.log(`Checking SFTP support for connection ${connectionId}`)
+    try {
+      const hasSFTP = connectionManager.hasSFTP(connectionId)
+      console.log(`Connection ${connectionId} SFTP support: ${hasSFTP}`)
+      return hasSFTP
+    } catch (error) {
+      console.error(`Error checking SFTP support for connection ${connectionId}:`, error)
+      return false
+    }
+  })
+
+  ipcMain.handle('sftp:list', async (_, { connectionId, path }) => {
+    console.log(`Listing directory for connection ${connectionId}, path: ${path || '.'}`)
+    
+    try {
+      // 获取SFTP会话
+      const sftp = await connectionManager.getSFTP(connectionId)
+      
+      // 如果没有提供路径，使用当前目录
+      const listPath = path || '.'
+      
+      return new Promise((resolve) => {
+        sftp.readdir(listPath, (err, list) => {
+          if (err) {
+            console.error(`Failed to list directory ${listPath}:`, err)
+            resolve({
+              success: false,
+              path: listPath,
+              files: [],
+              error: err.message
+            })
+            return
+          }
+          
+          // 转换文件列表为前端需要的格式
+          const files = list.map(item => {
+            // 从长格式文件名中提取信息
+            const stats = item.longname
+            let type: FileType = 'file'
+            let permissions = ''
+            
+            if (stats) {
+              // 解析长格式：-rw-r--r-- 1 user group 1234 Jan 1 12:00 filename
+              const parts = stats.trim().split(/\s+/)
+              if (parts.length >= 9) {
+                permissions = parts[0]
+                // 判断文件类型
+                if (permissions.startsWith('d')) {
+                  type = 'directory'
+                } else if (permissions.startsWith('l')) {
+                  type = 'symlink'
+                }
+              }
+            }
+            
+            return {
+              name: item.filename,
+              type: type as 'file' | 'directory' | 'symlink',
+              size: item.attrs?.size || 0,
+              modifiedTime: item.attrs?.mtime ? item.attrs.mtime * 1000 : Date.now(),
+              permissions: permissions || '----------'
+            }
+          })
+          
+          console.log(`Found ${files.length} files in ${listPath}`)
+          resolve({
+            success: true,
+            path: listPath,
+            files
+          })
+        })
+      })
+    } catch (error) {
+      console.error(`Failed to get SFTP session for connection ${connectionId}:`, error)
+      return {
+        success: false,
+        path: path || '.',
+        files: [],
+        error: error instanceof Error ? error.message : 'Failed to get SFTP session'
+      }
+    }
+  })
+
+  ipcMain.handle('sftp:stats', (_, { connectionId, path }) => {
+    console.log(`Getting file stats for connection ${connectionId}, path: ${path} - TODO: implement`)
+    return {
+      success: false,
+      error: 'SFTP support not implemented yet'
+    }
+  })
+
+  ipcMain.handle('sftp:upload', (_, { connectionId, localPath, remotePath }) => {
+    console.log(`Uploading file for connection ${connectionId}, local: ${localPath}, remote: ${remotePath} - TODO: implement`)
+    return {
+      success: false,
+      error: 'SFTP support not implemented yet'
+    }
+  })
+
+  ipcMain.handle('sftp:download', (_, { connectionId, remotePath, localPath }) => {
+    console.log(`Downloading file for connection ${connectionId}, remote: ${remotePath}, local: ${localPath} - TODO: implement`)
+    return {
+      success: false,
+      error: 'SFTP support not implemented yet'
+    }
+  })
+
+  ipcMain.handle('sftp:delete', (_, { connectionId, path }) => {
+    console.log(`Deleting file for connection ${connectionId}, path: ${path} - TODO: implement`)
+    return {
+      success: false,
+      error: 'SFTP support not implemented yet'
+    }
+  })
+
+  ipcMain.handle('sftp:rename', (_, { connectionId, oldPath, newPath }) => {
+    console.log(`Renaming file for connection ${connectionId}, old: ${oldPath}, new: ${newPath} - TODO: implement`)
+    return {
+      success: false,
+      error: 'SFTP support not implemented yet'
+    }
+  })
+
+  ipcMain.handle('sftp:mkdir', (_, { connectionId, path }) => {
+    console.log(`Creating directory for connection ${connectionId}, path: ${path} - TODO: implement`)
+    return {
+      success: false,
+      error: 'SFTP support not implemented yet'
+    }
+  })
+
+  ipcMain.handle('sftp:rmdir', (_, { connectionId, path }) => {
+    console.log(`Removing directory for connection ${connectionId}, path: ${path} - TODO: implement`)
+    return {
+      success: false,
+      error: 'SFTP support not implemented yet'
+    }
+  })
 }

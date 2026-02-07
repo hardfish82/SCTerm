@@ -2,6 +2,7 @@ import React, { useState, useCallback, useEffect } from 'react'
 import { HostManager } from './HostManager'
 import { TerminalView } from './TerminalView'
 import { SettingsPanel } from './SettingsPanel'
+import { FileManager } from './FileManager'
 import ResourceMonitor from './ResourceMonitor'
 import {
   HostConfig,
@@ -66,13 +67,27 @@ function MergedLayoutComponent({
 }: MergedLayoutProps): React.ReactElement {
   const [isHostManagerOpen, setIsHostManagerOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [isFileManagerOpen, setIsFileManagerOpen] = useState(false)
 
   // 获取当前活动连接
   const getActiveConnection = () => {
-    if (!activeTerminalTab) return null
+    console.log('getActiveConnection called:', {
+      activeTerminalTab,
+      terminalTabsCount: terminalTabs.length,
+      connectionsCount: connections.length
+    })
+    if (!activeTerminalTab) {
+      console.log('No active terminal tab')
+      return null
+    }
     const tab = terminalTabs.find((t) => t.id === activeTerminalTab)
-    if (!tab) return null
-    return connections.find((c) => c.id === tab.connectionId)
+    if (!tab) {
+      console.log('No tab found for id:', activeTerminalTab)
+      return null
+    }
+    const connection = connections.find((c) => c.id === tab.connectionId)
+    console.log('Found connection:', connection?.id, connection?.status)
+    return connection
   }
 
   // 处理连接主机
@@ -143,6 +158,14 @@ function MergedLayoutComponent({
       if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
         e.preventDefault()
         onNextTerminalTab()
+      }
+
+      // Ctrl/Cmd + F: 切换文件管理器
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+        e.preventDefault()
+        if (getActiveConnection()) {
+          setIsFileManagerOpen((prev) => !prev)
+        }
       }
     }
 
@@ -236,7 +259,7 @@ function MergedLayoutComponent({
             </div>
           )}
 
-          <nav className="flex space-x-2 flex-shrink-0">
+            <nav className="flex space-x-2 flex-shrink-0">
             <button
               className={`px-3 py-1.5 rounded-lg font-medium transition-colors text-sm ${
                 isHostManagerOpen
@@ -256,6 +279,22 @@ function MergedLayoutComponent({
               onClick={() => setIsSettingsOpen(!isSettingsOpen)}
             >
               设置
+            </button>
+            <button
+              className={`px-3 py-1.5 rounded-lg font-medium transition-colors text-sm ${
+                isFileManagerOpen
+                  ? 'bg-primary-600 text-white'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
+              }`}
+              onClick={() => {
+                console.log('文件管理按钮被点击')
+                console.log('当前isFileManagerOpen:', isFileManagerOpen)
+                console.log('当前连接状态:', getActiveConnection())
+                setIsFileManagerOpen(!isFileManagerOpen)
+              }}
+              disabled={!getActiveConnection()}
+            >
+              文件管理
             </button>
           </nav>
         </div>
@@ -311,6 +350,16 @@ function MergedLayoutComponent({
               onDeleteHost={onDeleteHost}
               onConnect={handleConnectHost}
               onRefresh={onRefreshHosts}
+            />
+          </div>
+        )}
+
+        {/* 右侧文件管理器侧边栏弹窗 */}
+        {isFileManagerOpen && getActiveConnection() && (
+          <div className="w-80 border-l border-gray-700 overflow-y-auto bg-gray-900">
+            <FileManager
+              connectionId={getActiveConnection()!.id}
+              onClose={() => setIsFileManagerOpen(false)}
             />
           </div>
         )}

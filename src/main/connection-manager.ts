@@ -8,6 +8,7 @@ export class ConnectionManager extends EventEmitter {
   private connections: Map<string, ConnectionInstance> = new Map()
   private sshClients: Map<string, Client> = new Map()
   private streams: Map<string, import('ssh2').ClientChannel> = new Map()
+  private sftpSessions: Map<string, import('ssh2').SFTPWrapper> = new Map()
   private resourceTimers: Map<string, NodeJS.Timeout> = new Map()
   private networkStats: Map<string, { lastRxBytes: number; lastTxBytes: number; lastTimestamp: number }> = new Map()
 
@@ -163,6 +164,17 @@ export class ConnectionManager extends EventEmitter {
       this.streams.delete(connectionId)
     }
 
+    // 清理SFTP会话
+    const sftpSession = this.sftpSessions.get(connectionId)
+    if (sftpSession) {
+      try {
+        sftpSession.end()
+      } catch (err) {
+        console.warn(`Failed to close SFTP session for connection ${connectionId}:`, err)
+      }
+      this.sftpSessions.delete(connectionId)
+    }
+
     const connection = this.connections.get(connectionId)
     if (connection) {
       connection.status = 'disconnected'
@@ -170,6 +182,55 @@ export class ConnectionManager extends EventEmitter {
       this.connections.set(connectionId, connection)
       this.emit('connection:status', { connectionId, status: 'disconnected' })
     }
+  }
+
+  /**
+   * 检查连接是否支持SFTP
+   */
+  hasSFTP(connectionId: string): boolean {
+    const connection = this.connections.get(connectionId)
+    if (!connection || connection.status !== 'connected') {
+      return false
+    }
+    
+    const sshClient = this.sshClients.get(connectionId)
+    if (!sshClient) {
+      return false
+    }
+    
+    // SSH连接已建立，假设支持SFTP
+    // 实际上ssh2库支持SFTP，所以返回true
+    return true
+  }
+
+  /**
+   * 获取SFTP会话
+   * 如果不存在，则创建新的SFTP会话
+   */
+  getSFTP(connectionId: string): Promise<import('ssh2').SFTPWrapper> {
+    return new Promise((resolve, reject) => {
+      const existingSession = this.sftpSessions.get(connectionId)
+      if (existingSession) {
+        resolve(existingSession)
+        return
+      }
+
+      const sshClient = this.sshClients.get(connectionId)
+      if (!sshClient) {
+        reject(new Error(`SSH client not found for connection ${connectionId}`))
+        return
+      }
+
+      sshClient.sftp((err, sftp) => {
+        if (err) {
+          reject(err)
+          return
+        }
+        
+        this.sftpSessions.set(connectionId, sftp)
+        resolve(sftp)
+      })
+    })
   }
 
   /**

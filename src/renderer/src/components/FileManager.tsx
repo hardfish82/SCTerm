@@ -83,11 +83,12 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       const electronAPI = getElectronAPI()
       const hasSFTP = await electronAPI.hasSFTP(connectionId)
       if (!hasSFTP) {
-        setError('当前连接不支持SFTP文件传输')
+        // 不再显示错误消息，因为这是正常的检查过程
+        console.log(`Connection ${connectionId} does not support SFTP or is not connected`)
       }
       return hasSFTP
     } catch (err) {
-      setError('检查SFTP支持时出错')
+      console.error('Error checking SFTP support:', err)
       return false
     }
   }
@@ -102,7 +103,10 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
     try {
       const electronAPI = getElectronAPI()
       const hasSFTP = await checkSFTP()
-      if (!hasSFTP) return
+      if (!hasSFTP) {
+        setError('当前连接不支持SFTP文件传输。请确保SSH连接已成功建立，并且远程服务器支持SFTP。')
+        return
+      }
 
       const result = await electronAPI.listDirectory({ 
         connectionId, 
@@ -117,7 +121,12 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
           setPathHistory(prev => [...prev, result.path])
         }
       } else {
-        setError(result.error || '加载目录失败')
+        // 检查是否是实现问题
+        if (result.error?.includes('not implemented')) {
+          setError('SFTP文件列表功能正在开发中，很快就会上线！')
+        } else {
+          setError(result.error || '加载目录失败')
+        }
       }
     } catch (err) {
       setError('加载目录时发生错误')

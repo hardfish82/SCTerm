@@ -19,6 +19,7 @@ function TerminalViewComponent({
   const terminalInstanceRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
   const searchAddonRef = useRef<SearchAddon | null>(null)
+  const [isConnected, setIsConnected] = useState<boolean>(false)
 
   useEffect(() => {
     if (!terminalRef.current) return
@@ -29,7 +30,8 @@ function TerminalViewComponent({
 
     if (terminalInstanceRef.current) {
       // Terminal already exists, just make sure it's attached to the DOM
-      if (!terminalRef.current.contains(terminalInstanceRef.current.element)) {
+      const element = terminalInstanceRef.current.element
+      if (element && !terminalRef.current.contains(element)) {
         terminalInstanceRef.current.open(terminalRef.current)
       }
       terminal = terminalInstanceRef.current
@@ -127,14 +129,15 @@ function TerminalViewComponent({
 
     // Listen for connection status
     const unsubscribeStatus = window.electronAPI.onConnectionStatus(
-      (data: { connectionId: string; status: ConnectionInstance['status'] }) => {
+      (data: { connectionId: string; status: ConnectionInstance['status']; error?: string }) => {
         if (data.connectionId === connectionId) {
           setIsConnected(data.status === 'connected')
 
           if (data.status === 'disconnected' && terminalInstanceRef.current) {
             terminalInstanceRef.current.write(`\r\n\x1b[31m[连接已断开]\x1b[0m\r\n`)
           } else if (data.status === 'error' && terminalInstanceRef.current) {
-            terminalInstanceRef.current.write(`\r\n\x1b[31m[错误: ${data.error}]\x1b[0m\r\n`)
+            const errorMessage = data.error || '未知错误'
+            terminalInstanceRef.current.write(`\r\n\x1b[31m[错误: ${errorMessage}]\x1b[0m\r\n`)
           }
         }
       }

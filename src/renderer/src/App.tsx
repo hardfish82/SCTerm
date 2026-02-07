@@ -139,6 +139,9 @@ function AppContent(): React.ReactElement {
 
         const connection = await window.electronAPI.createConnection({ hostId })
 
+        // 将新连接添加到connections状态
+        setConnections((prev) => [...prev, connection])
+
         // 创建标签页时使用连接的实际状态，而不是硬编码为'connecting'
         const newTab: TerminalTab = {
           id: `tab-${Date.now()}`,
