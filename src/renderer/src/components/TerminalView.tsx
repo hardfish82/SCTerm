@@ -9,11 +9,13 @@ import '@xterm/xterm/css/xterm.css'
 interface TerminalViewProps {
   connectionId: string
   connection?: ConnectionInstance
+  isVisible?: boolean
 }
 
 function TerminalViewComponent({
   connectionId,
-  connection
+  connection,
+  isVisible = true
 }: TerminalViewProps): React.ReactElement {
   const terminalRef = useRef<HTMLDivElement>(null)
   const terminalInstanceRef = useRef<Terminal | null>(null)
@@ -114,15 +116,32 @@ function TerminalViewComponent({
 
     // Listen for terminal data
     const unsubscribe = window.electronAPI.onTerminalData(
-      (data: { connectionId: string; data: { data: string; type: 'stdout' | 'stderr' } }) => {
-        if (data.connectionId === connectionId && terminalInstanceRef.current) {
-          const { data: terminalData, type } = data.data
+      (data) => {
+        // 只有当当前tab可见时才处理数据
+        if (!isVisible) {
+          console.log(`Skipping data for ${connectionId} - tab not visible`)
+          return
+        }
+        
+        console.log(`Terminal data received for ${connectionId}:`, data.connectionId, data.data.type)
+        
+        // 严格过滤：只有匹配当前connectionId且终端实例存在时才处理
+        if (data.connectionId !== connectionId) {
+          console.log(`Skipping data - connectionId mismatch: ${data.connectionId} vs ${connectionId}`)
+          return
+        }
+        
+        if (!terminalInstanceRef.current) {
+          console.log(`Skipping data - terminal instance not available for ${connectionId}`)
+          return
+        }
 
-          if (type === 'stdout') {
-            terminalInstanceRef.current.write(terminalData)
-          } else if (type === 'stderr') {
-            terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
-          }
+        const { data: terminalData, type } = data.data
+
+        if (type === 'stdout') {
+          terminalInstanceRef.current.write(terminalData)
+        } else if (type === 'stderr') {
+          terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
         }
       }
     )
@@ -130,14 +149,18 @@ function TerminalViewComponent({
     // Listen for connection status
     const unsubscribeStatus = window.electronAPI.onConnectionStatus(
       (data: { connectionId: string; status: ConnectionInstance['status']; error?: string }) => {
+        // 无论是否可见，都更新连接状态
         if (data.connectionId === connectionId) {
           setIsConnected(data.status === 'connected')
 
-          if (data.status === 'disconnected' && terminalInstanceRef.current) {
-            terminalInstanceRef.current.write(`\r\n\x1b[31m[连接已断开]\x1b[0m\r\n`)
-          } else if (data.status === 'error' && terminalInstanceRef.current) {
-            const errorMessage = data.error || '未知错误'
-            terminalInstanceRef.current.write(`\r\n\x1b[31m[错误: ${errorMessage}]\x1b[0m\r\n`)
+          // 只有当tab可见时才显示断开/错误消息
+          if (isVisible && terminalInstanceRef.current) {
+            if (data.status === 'disconnected') {
+              terminalInstanceRef.current.write(`\r\n\x1b[31m[连接已断开]\x1b[0m\r\n`)
+            } else if (data.status === 'error') {
+              const errorMessage = data.error || '未知错误'
+              terminalInstanceRef.current.write(`\r\n\x1b[31m[错误: ${errorMessage}]\x1b[0m\r\n`)
+            }
           }
         }
       }
@@ -150,7 +173,7 @@ function TerminalViewComponent({
       // Don't dispose terminal when component unmounts, keep it alive for tab switching
       // Only cleanup observers and listeners
     }
-  }, [connectionId])
+  }, [connectionId, isVisible])
 
   useEffect(() => {
     const handleResize = () => {
@@ -176,39 +199,8 @@ function TerminalViewComponent({
     }
   }, [])
 
-  // Handle keyboard shortcuts
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Ctrl/Cmd + C: Copy
-      if ((e.ctrlKey || e.metaKey) && e.key === 'c') {
-        e.preventDefault()
-        handleCopy()
-      }
-
-      // Ctrl/Cmd + V: Paste
-      if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
-        e.preventDefault()
-        handlePaste()
-      }
-
-      // Ctrl/Cmd + K: Clear terminal
-      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-        e.preventDefault()
-        handleClear()
-      }
-
-      // Ctrl/Cmd + F: Find/Search
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-        e.preventDefault()
-        handleFind()
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [])
+  // 键盘快捷键处理已经移到 MergedLayout 组件中，避免重复监听
+  // 终端特定的快捷键（如复制粘贴）由 xterm 自身处理
 
   const handleCopy = () => {
     if (terminalInstanceRef.current) {

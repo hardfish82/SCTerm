@@ -420,23 +420,24 @@ function MergedLayoutComponent({
       <main className="flex-1 flex overflow-hidden">
         {/* 左侧内容区域 - 始终显示终端 */}
         <div className="flex-1 overflow-hidden">
-          {/* 终端视图 - 始终保持挂载 */}
-          <div className="h-full flex flex-col">
-            {/* 终端视图容器 */}
-            <div className="flex-1 relative">
-              {terminalTabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  className={`absolute inset-0 ${activeTerminalTab === tab.id ? 'block' : 'hidden'}`}
-                >
-                  <TerminalView
-                    connectionId={tab.connectionId}
-                    connection={connections.find((c) => c.id === tab.connectionId)}
-                  />
-                </div>
-              ))}
+            {/* 终端视图 */}
+            <div className="h-full flex flex-col">
+              {/* 终端视图容器 */}
+              <div className="flex-1 relative">
+                {terminalTabs.map((tab) => (
+                  <div
+                    key={tab.id}
+                    className={`absolute inset-0 ${activeTerminalTab === tab.id ? 'block' : 'hidden'}`}
+                  >
+                    <TerminalView
+                      connectionId={tab.connectionId}
+                      connection={connections.find((c) => c.id === tab.connectionId)}
+                      isVisible={activeTerminalTab === tab.id}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
 
           {/* 无活动终端时的显示 */}
           {terminalTabs.length === 0 && (
