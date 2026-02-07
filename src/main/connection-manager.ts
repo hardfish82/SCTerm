@@ -120,9 +120,21 @@ export class ConnectionManager extends EventEmitter {
             })
 
             console.log(`Connection ${connectionId} connected successfully`)
-            this.emit('connection:status', { connectionId, status: 'connected' })
             
-            // 启动资源监控
+            // 确保连接状态在Map中已更新
+            const updatedConnection = this.connections.get(connectionId)
+            if (updatedConnection) {
+              updatedConnection.status = 'connected'
+              updatedConnection.connectedAt = Date.now()
+              this.connections.set(connectionId, updatedConnection)
+              console.log(`[Connect] Updated connection ${connectionId} status to 'connected' in Map`)
+            }
+            
+            // 发出状态更新事件
+            this.emit('connection:status', { connectionId, status: 'connected' })
+            console.log(`[Connect] Emitted 'connected' status event for ${connectionId}`)
+            
+            // 启动资源监控 - 在状态更新后立即启动
             this.startResourceMonitoring(connectionId)
             
             resolve()
@@ -755,6 +767,13 @@ export class ConnectionManager extends EventEmitter {
       await this.connect(connectionId)
       
       console.log(`Connection ${connectionId} reconnected successfully`)
+      
+      // 确保资源监控已启动
+      const updatedConnection = this.connections.get(connectionId)
+      if (updatedConnection && updatedConnection.status === 'connected') {
+        console.log(`[Reconnect] Ensuring resource monitoring is started for ${connectionId}`)
+        this.startResourceMonitoring(connectionId)
+      }
     } catch (error) {
       connection.status = 'error'
       connection.error = error instanceof Error ? error.message : '重新连接失败'
@@ -882,31 +901,45 @@ export class ConnectionManager extends EventEmitter {
   // 开始资源监控
   startResourceMonitoring(connectionId: string): void {
     const connection = this.connections.get(connectionId)
-    if (!connection || connection.status !== 'connected') {
+    if (!connection) {
+      console.log(`[ResourceMonitor] Cannot start monitoring for ${connectionId}: connection not found`)
       return
     }
+    
+    if (connection.status !== 'connected') {
+      console.log(`[ResourceMonitor] Cannot start monitoring for ${connectionId}: status=${connection.status} (expected 'connected')`)
+      return
+    }
+
+    console.log(`[ResourceMonitor] Starting resource monitoring for connection ${connectionId}`)
 
     // 如果已经有定时器，先清除
     const existingTimer = this.resourceTimers.get(connectionId)
     if (existingTimer) {
+      console.log(`[ResourceMonitor] Clearing existing timer for ${connectionId}`)
       clearInterval(existingTimer)
     }
 
     // 首次立即获取
-    this.updateResourceMetrics(connectionId)
+    setTimeout(() => {
+      this.updateResourceMetrics(connectionId)
+    }, 100) // 小延迟确保状态已同步
 
     // 每3秒轮询一次，确保刷新及时
     const timer = setInterval(() => {
-      // 检查连接是否仍然活跃
-      if (connection.status === 'connected') {
+      // 检查连接是否仍然活跃 - 每次都从Map中获取最新状态
+      const currentConnection = this.connections.get(connectionId)
+      if (currentConnection && currentConnection.status === 'connected') {
         this.updateResourceMetrics(connectionId)
       } else {
         // 连接状态不是connected，停止监控
+        console.log(`[ResourceMonitor] Connection ${connectionId} status changed to ${currentConnection?.status}, stopping monitoring`)
         this.stopResourceMonitoring(connectionId)
       }
     }, 3000)
 
     this.resourceTimers.set(connectionId, timer)
+    console.log(`[ResourceMonitor] Resource monitoring timer started for ${connectionId}`)
   }
 
   // 停止资源监控
@@ -940,15 +973,43 @@ export class ConnectionManager extends EventEmitter {
   // 更新资源指标
   private async updateResourceMetrics(connectionId: string): Promise<void> {
     try {
+      console.log(`[ResourceMonitor] Starting to update metrics for ${connectionId}`)
       const metrics = await this.getResourceMetrics(connectionId)
       const connection = this.connections.get(connectionId)
       if (connection) {
         connection.resourceMetrics = metrics
         this.connections.set(connectionId, connection)
         this.emit('resource:metrics', { connectionId, metrics })
+        console.log(`[ResourceMonitor] Successfully updated metrics for ${connectionId}:`, {
+          cpu: metrics.cpu.usage,
+          memory: metrics.memory.usage,
+          disk: metrics.disk.usage
+        })
+      } else {
+        console.warn(`[ResourceMonitor] Connection ${connectionId} not found`)
       }
     } catch (error) {
-      console.error(`Failed to update resource metrics for connection ${connectionId}:`, error)
+      console.error(`[ResourceMonitor] Failed to update resource metrics for connection ${connectionId}:`, error)
+      // 即使失败也发送一个空指标，避免显示"未连接"
+      const connection = this.connections.get(connectionId)
+      if (connection && connection.status === 'connected') {
+        const emptyMetrics: import('../shared/types').ResourceMetrics = {
+          cpu: { usage: 0, loadAverage: undefined },
+          memory: { total: 0, used: 0, free: 0, usage: 0 },
+          disk: { total: 0, used: 0, free: 0, usage: 0, mountPoint: '/' },
+          network: { 
+            uploadSpeed: 0, 
+            downloadSpeed: 0, 
+            uploadTotal: 0, 
+            downloadTotal: 0, 
+            interface: 'eth0' 
+          },
+          timestamp: Date.now()
+        }
+        connection.resourceMetrics = emptyMetrics
+        this.connections.set(connectionId, connection)
+        this.emit('resource:metrics', { connectionId, metrics: emptyMetrics })
+      }
     }
   }
 

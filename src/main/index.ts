@@ -200,6 +200,13 @@ app.whenReady().then(() => {
       }
     })
 
+    connectionManager.on('resource:metrics', (data) => {
+      console.log('Forwarding resource metrics to renderer:', data.connectionId)
+      if (mainWindow) {
+        mainWindow.webContents.send('resource:metrics', data)
+      }
+    })
+
     console.log('Creating window...')
     createWindow()
     console.log('Window created')

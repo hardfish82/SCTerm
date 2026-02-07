@@ -67,6 +67,12 @@ const electronAPI = {
     return () => ipcRenderer.removeListener('terminal:ready', handler)
   },
 
+  onResourceMetrics: (callback: (data: IPCChannels['resource:metrics']) => void) => {
+    const handler = (_: unknown, data: IPCChannels['resource:metrics']) => callback(data)
+    ipcRenderer.on('resource:metrics', handler)
+    return () => ipcRenderer.removeListener('resource:metrics', handler)
+  },
+
   // File dialogs
   openFileDialog: () => ipcRenderer.invoke('dialog:open-file'),
   saveFileDialog: (defaultPath?: string) => ipcRenderer.invoke('dialog:save-file', { defaultPath }),

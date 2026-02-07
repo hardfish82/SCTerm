@@ -5,7 +5,8 @@ import {
   ConnectionInstance,
   TerminalConfig,
   ShortcutConfig,
-  AppConfig
+  AppConfig,
+  ResourceMetrics
 } from '../../shared/types'
 
 // 定义终端标签页类型
@@ -43,6 +44,9 @@ declare global {
           connectionId: string
           data: { data: string; type: 'stdout' | 'stderr' }
         }) => void
+      ) => () => void
+      onResourceMetrics: (
+        callback: (data: { connectionId: string; metrics: ResourceMetrics }) => void
       ) => () => void
     }
   }
@@ -272,8 +276,22 @@ function AppContent(): React.ReactElement {
       )
     })
 
+    // 监听资源监控事件
+    const unsubscribeResourceMetrics = window.electronAPI.onResourceMetrics((data) => {
+      console.log('Resource metrics update:', data.connectionId, data.metrics)
+      // 直接更新连接对象的resourceMetrics
+      setConnections((prev) =>
+        prev.map((conn) =>
+          conn.id === data.connectionId
+            ? { ...conn, resourceMetrics: data.metrics }
+            : conn
+        )
+      )
+    })
+
     return () => {
       unsubscribe()
+      unsubscribeResourceMetrics()
     }
   }, []) // 空依赖数组，只执行一次
 
