@@ -35,6 +35,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
   const [pathHistory, setPathHistory] = useState<string[]>(['.'])
 
   const isConnected = !!connectionId
+  const [showHiddenFiles, setShowHiddenFiles] = useState(false)
 
   // 获取文件图标
   const getFileIcon = (fileType: FileType) => {
@@ -387,7 +388,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
           <button
             onClick={() => navigateTo(-1)}
             className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-700 dark:text-gray-300 relative group"
-            title="返回根目录"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
@@ -410,6 +410,15 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       </nav>
     )
   }
+
+  // 过滤隐藏文件
+  const filteredFiles = files.filter(file => {
+    if (showHiddenFiles) {
+      return true // 显示所有文件
+    }
+    // 隐藏以点开头的文件（隐藏文件）
+    return !file.name.startsWith('.')
+  })
 
   if (!isConnected) {
     return (
@@ -436,7 +445,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
             onClick={navigateUp}
             className="p-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300 relative group"
             disabled={currentPath === '.' || currentPath === ''}
-            title="上级目录"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -448,7 +456,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
           <button
             onClick={refreshDirectory}
             className="p-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300 relative group"
-            title="刷新"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -460,7 +467,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
           <button
             onClick={handleFileUploadClick}
             className="p-2 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded relative group"
-            title="上传文件"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
@@ -473,7 +479,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
             onClick={handleDownload}
             className="p-2 bg-green-500 hover:bg-green-600 dark:bg-green-600 dark:hover:bg-green-700 text-white rounded relative group"
             disabled={selectedFiles.size === 0}
-            title="下载文件"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -485,7 +490,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
           <button
             onClick={() => setShowNewFolderDialog(true)}
             className="p-2 bg-yellow-500 hover:bg-yellow-600 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white rounded relative group"
-            title="新建文件夹"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -498,13 +502,36 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
             onClick={handleDelete}
             className="p-2 bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded relative group"
             disabled={selectedFiles.size === 0}
-            title="删除文件"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
             <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
               删除文件
+            </span>
+          </button>
+          <button
+            onClick={() => setShowHiddenFiles(!showHiddenFiles)}
+            className={`p-2 ${showHiddenFiles ? 'bg-purple-600 hover:bg-purple-700 dark:bg-purple-700 dark:hover:bg-purple-800' : 'bg-gray-500 hover:bg-gray-600 dark:bg-gray-600 dark:hover:bg-gray-700'} text-white rounded relative group`}
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              {showHiddenFiles ? (
+                // 显示隐藏文件时：完整的眼睛图标
+                <>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </>
+              ) : (
+                // 隐藏隐藏文件时：眼睛图标加虚斜线（从左上到右下）
+                <>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} strokeDasharray="3,3" d="M6 6L18 18" />
+                </>
+              )}
+            </svg>
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+              {showHiddenFiles ? '隐藏隐藏文件' : '显示隐藏文件'}
             </span>
           </button>
           {/* {onClose && (
@@ -545,13 +572,20 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
               <p className="mt-2 text-gray-600 dark:text-gray-400">加载中...</p>
             </div>
           </div>
-        ) : files.length === 0 ? (
+        ) : filteredFiles.length === 0 ? (
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
               <svg className="w-12 h-12 mx-auto text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <p className="mt-2 text-gray-600 dark:text-gray-400">文件夹为空</p>
+              <p className="mt-2 text-gray-600 dark:text-gray-400">
+                {files.length === 0 ? '文件夹为空' : showHiddenFiles ? '没有文件' : '没有可见文件'}
+              </p>
+              {!showHiddenFiles && files.length > 0 && (
+                <p className="text-sm text-gray-500 dark:text-gray-500 mt-1">
+                  有 {files.length - filteredFiles.length} 个隐藏文件
+                </p>
+              )}
             </div>
           </div>
           ) : (
@@ -567,7 +601,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
                   </tr>
                 </thead>
                 <tbody>
-                  {files.map((file) => (
+                  {filteredFiles.map((file) => (
                     <tr 
                       key={file.name} 
                       className={`border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 ${selectedFiles.has(file.name) ? 'bg-blue-50 dark:bg-blue-900/30' : ''}`}
@@ -589,7 +623,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
                           <div className="ml-2 min-w-0 flex-1">
                             <span 
                               className="text-gray-900 dark:text-gray-100 truncate block relative group"
-                              title={file.name}
                             >
                               {file.name}
                               <span className="absolute -top-8 left-0 px-2 py-1 bg-gray-800 dark:bg-gray-700 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50 pointer-events-none">
@@ -619,7 +652,11 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
       {/* 状态栏 */}
       <div className="p-3 border-t dark:border-gray-700 text-sm text-gray-600 dark:text-gray-400">
-        {files.length} 个项目，已选中 {selectedFiles.size} 个
+        {filteredFiles.length} 个项目
+        {!showHiddenFiles && files.length > filteredFiles.length && (
+          <span className="text-gray-500 dark:text-gray-500 ml-1">（共 {files.length} 个，{files.length - filteredFiles.length} 个隐藏）</span>
+        )}
+        ，已选中 {selectedFiles.size} 个
       </div>
 
       {/* 新建文件夹对话框 */}
