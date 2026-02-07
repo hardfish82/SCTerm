@@ -322,16 +322,16 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       <nav className="flex items-center space-x-2 text-sm">
         <button
           onClick={() => navigateTo(-1)}
-          className="px-2 py-1 hover:bg-gray-100 rounded"
+          className="px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-700 dark:text-gray-300"
         >
           根目录
         </button>
         {parts.map((part, index) => (
           <React.Fragment key={index}>
-            <span>/</span>
+            <span className="text-gray-400 dark:text-gray-500">/</span>
             <button
               onClick={() => navigateTo(index)}
-              className="px-2 py-1 hover:bg-gray-100 rounded"
+              className="px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-700 dark:text-gray-300"
             >
               {part}
             </button>
@@ -345,10 +345,10 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
     return (
       <div className="h-full flex items-center justify-center">
         <div className="text-center">
-          <svg className="w-12 h-12 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-12 h-12 mx-auto text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <p className="mt-2 text-gray-600">请先建立连接</p>
+          <p className="mt-2 text-gray-600 dark:text-gray-400">请先建立连接</p>
         </div>
       </div>
     )
@@ -357,46 +357,46 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
   return (
     <div className="h-full flex flex-col">
       {/* 工具栏 */}
-      <div className="flex items-center justify-between p-3 border-b">
+      <div className="flex items-center justify-between p-3 border-b dark:border-gray-700">
         <div className="flex-1">
           {renderBreadcrumbs()}
         </div>
         <div className="flex items-center space-x-2">
           <button
             onClick={navigateUp}
-            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded"
+            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300"
             disabled={currentPath === '.' || currentPath === ''}
           >
             上级
           </button>
           <button
             onClick={refreshDirectory}
-            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded"
+            className="px-3 py-1 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300"
           >
             刷新
           </button>
           <button
             onClick={handleFileUploadClick}
-            className="px-3 py-1 bg-blue-500 text-white hover:bg-blue-600 rounded"
+            className="px-3 py-1 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded"
           >
             上传
           </button>
           <button
             onClick={handleDownload}
-            className="px-3 py-1 bg-green-500 text-white hover:bg-green-600 rounded"
+            className="px-3 py-1 bg-green-500 hover:bg-green-600 dark:bg-green-600 dark:hover:bg-green-700 text-white rounded"
             disabled={selectedFiles.size === 0}
           >
             下载
           </button>
           <button
             onClick={() => setShowNewFolderDialog(true)}
-            className="px-3 py-1 bg-yellow-500 text-white hover:bg-yellow-600 rounded"
+            className="px-3 py-1 bg-yellow-500 hover:bg-yellow-600 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white rounded"
           >
             新建文件夹
           </button>
           <button
             onClick={handleDelete}
-            className="px-3 py-1 bg-red-500 text-white hover:bg-red-600 rounded"
+            className="px-3 py-1 bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded"
             disabled={selectedFiles.size === 0}
           >
             删除
@@ -404,7 +404,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
           {onClose && (
             <button
               onClick={onClose}
-              className="px-3 py-1 bg-gray-500 text-white hover:bg-gray-600 rounded"
+              className="px-3 py-1 bg-gray-500 hover:bg-gray-600 dark:bg-gray-600 dark:hover:bg-gray-700 text-white rounded"
             >
               关闭
             </button>
@@ -414,7 +414,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
       {/* 错误显示 */}
       {error && (
-        <div className="p-3 bg-red-50 text-red-700">
+        <div className="p-3 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-b border-red-100 dark:border-red-800">
           <div className="flex items-center">
             <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
@@ -425,39 +425,39 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       )}
 
       {/* 文件列表 */}
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 overflow-auto dark:bg-gray-900">
         {loading ? (
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto"></div>
-              <p className="mt-2 text-gray-600">加载中...</p>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 dark:border-blue-400 mx-auto"></div>
+              <p className="mt-2 text-gray-600 dark:text-gray-400">加载中...</p>
             </div>
           </div>
         ) : files.length === 0 ? (
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
-              <svg className="w-12 h-12 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-12 h-12 mx-auto text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <p className="mt-2 text-gray-600">文件夹为空</p>
+              <p className="mt-2 text-gray-600 dark:text-gray-400">文件夹为空</p>
             </div>
           </div>
         ) : (
           <table className="w-full">
-            <thead className="bg-gray-50">
+            <thead className="bg-gray-50 dark:bg-gray-800">
               <tr>
-                <th className="w-10 px-4 py-2 text-left"></th>
-                <th className="px-4 py-2 text-left">名称</th>
-                <th className="px-4 py-2 text-left">大小</th>
-                <th className="px-4 py-2 text-left">修改时间</th>
-                <th className="px-4 py-2 text-left">权限</th>
+                <th className="w-10 px-4 py-2 text-left text-gray-700 dark:text-gray-300"></th>
+                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">名称</th>
+                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">大小</th>
+                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">修改时间</th>
+                <th className="px-4 py-2 text-left text-gray-700 dark:text-gray-300">权限</th>
               </tr>
             </thead>
             <tbody>
               {files.map((file) => (
                 <tr 
                   key={file.name} 
-                  className={`border-t hover:bg-gray-50 ${selectedFiles.has(file.name) ? 'bg-blue-50' : ''}`}
+                  className={`border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 ${selectedFiles.has(file.name) ? 'bg-blue-50 dark:bg-blue-900/30' : ''}`}
                   onClick={() => handleFileSelect(file.name)}
                   onDoubleClick={() => navigateToDirectory(file.name, file.type === 'directory')}
                 >
@@ -467,22 +467,23 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
                       checked={selectedFiles.has(file.name)}
                       onChange={() => handleFileSelect(file.name)}
                       onClick={(e) => e.stopPropagation()}
+                      className="accent-blue-500"
                     />
                   </td>
                   <td className="px-4 py-2">
                     <div className="flex items-center">
                       {getFileIcon(file.type)}
-                      <span className="ml-2">{file.name}</span>
-                      {file.type === 'directory' && <span className="ml-1 text-gray-500">/</span>}
+                      <span className="ml-2 text-gray-900 dark:text-gray-100">{file.name}</span>
+                      {file.type === 'directory' && <span className="ml-1 text-gray-500 dark:text-gray-400">/</span>}
                     </div>
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300">
                     {file.type === 'directory' ? '-' : formatFileSize(file.size)}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-4 py-2 text-gray-700 dark:text-gray-300">
                     {formatDate(file.modifiedTime)}
                   </td>
-                  <td className="px-4 py-2 font-mono">
+                  <td className="px-4 py-2 font-mono text-gray-700 dark:text-gray-300">
                     {file.permissions}
                   </td>
                 </tr>
@@ -493,21 +494,21 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
       </div>
 
       {/* 状态栏 */}
-      <div className="p-3 border-t text-sm text-gray-600">
+      <div className="p-3 border-t dark:border-gray-700 text-sm text-gray-600 dark:text-gray-400">
         {files.length} 个项目，已选中 {selectedFiles.size} 个
       </div>
 
       {/* 新建文件夹对话框 */}
       {showNewFolderDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-          <div className="bg-white p-6 rounded shadow-lg">
-            <h3 className="text-lg font-medium mb-4">新建文件夹</h3>
+        <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg">
+            <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">新建文件夹</h3>
             <input
               type="text"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
               placeholder="输入文件夹名称"
-              className="w-full px-3 py-2 border rounded mb-4"
+              className="w-full px-3 py-2 border rounded mb-4 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100"
               autoFocus
             />
             <div className="flex justify-end space-x-2">
@@ -516,13 +517,13 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
                   setShowNewFolderDialog(false)
                   setNewFolderName('')
                 }}
-                className="px-4 py-2 border rounded hover:bg-gray-100"
+                className="px-4 py-2 border rounded hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700 dark:text-gray-300"
               >
                 取消
               </button>
               <button
                 onClick={handleNewFolder}
-                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                className="px-4 py-2 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded"
                 disabled={!newFolderName.trim()}
               >
                 创建
@@ -534,12 +535,12 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
 
       {/* 文件上传对话框 */}
       {showUploadDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
-          <div className="bg-white p-6 rounded shadow-lg">
-            <h3 className="text-lg font-medium mb-4">上传文件</h3>
+        <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg">
+            <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">上传文件</h3>
             <div className="mb-4">
-              <p className="mb-2">文件: {uploadFile?.name}</p>
-              <p className="text-sm text-gray-600">大小: {uploadFile ? formatFileSize(uploadFile.size) : '0 B'}</p>
+              <p className="mb-2 text-gray-900 dark:text-gray-100">文件: {uploadFile?.name}</p>
+              <p className="text-sm text-gray-600 dark:text-gray-400">大小: {uploadFile ? formatFileSize(uploadFile.size) : '0 B'}</p>
             </div>
             <div className="flex justify-end space-x-2">
               <button
@@ -547,13 +548,13 @@ export const FileManager: React.FC<FileManagerProps> = ({ connectionId, onClose 
                   setShowUploadDialog(false)
                   setUploadFile(null)
                 }}
-                className="px-4 py-2 border rounded hover:bg-gray-100"
+                className="px-4 py-2 border rounded hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700 dark:text-gray-300"
               >
                 取消
               </button>
               <button
                 onClick={confirmUpload}
-                className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                className="px-4 py-2 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded"
               >
                 上传
               </button>
