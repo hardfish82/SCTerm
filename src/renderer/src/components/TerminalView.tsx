@@ -182,16 +182,23 @@ function TerminalViewComponent({
         if (data.connectionId === connectionId) {
           setIsConnected(data.status === 'connected')
 
-          // 连接成功后获取当前路径
+          // 连接成功后获取当前路径 - 通过SFTP而不是终端命令
           if (data.status === 'connected' && onCurrentPathChange) {
-            // 延迟一点时间，确保终端已初始化
-            setTimeout(() => {
-              // 发送获取当前路径的命令
-              window.electronAPI.writeToTerminal({ 
-                connectionId, 
-                data: 'pwd && echo "CLEANTERM_PWD:$(pwd)"\n' 
-              })
-            }, 500)
+            // 延迟一点时间，确保终端和SFTP已初始化
+            setTimeout(async () => {
+              try {
+                // 通过SFTP获取当前工作目录
+                const result = await window.electronAPI.listDirectory({ connectionId })
+                if (result.success && result.path) {
+                  console.log('连接成功后通过SFTP获取当前路径:', result.path)
+                  onCurrentPathChange(result.path)
+                } else {
+                  console.warn('无法通过SFTP获取当前路径，结果:', result)
+                }
+              } catch (error) {
+                console.error('连接成功后获取当前路径失败:', error)
+              }
+            }, 1000) // 给SFTP一些初始化时间
           }
 
           // 只有当tab可见时才显示断开/错误消息
