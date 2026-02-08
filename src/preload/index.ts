@@ -104,7 +104,11 @@ const electronAPI = {
   
   // 添加检查SFTP是否支持的API
   hasSFTP: (connectionId: string) => 
-    ipcRenderer.invoke('sftp:has', { connectionId })
+    ipcRenderer.invoke('sftp:has', { connectionId }),
+  
+  // Working directory management
+  getWorkingDirectory: (connectionId: string) => 
+    ipcRenderer.invoke('pwd:get', { connectionId })
 }
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI)

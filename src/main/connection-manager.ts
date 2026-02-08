@@ -246,6 +246,78 @@ export class ConnectionManager extends EventEmitter {
   }
 
   /**
+   * 获取当前工作目录
+   * 使用SFTP的realpath功能获取当前工作目录，这比exec更准确
+   * 因为exec创建新的会话，不继承当前shell的工作目录
+   */
+  async getWorkingDirectory(connectionId: string): Promise<import('../shared/types').GetWorkingDirectoryResult> {
+    try {
+      const sftp = await this.getSFTP(connectionId)
+      
+      return new Promise((resolve) => {
+        // 使用SFTP的realpath获取当前目录的真实路径
+        sftp.realpath('.', (err, absPath) => {
+          if (err) {
+            console.error(`Failed to get realpath for connection ${connectionId}:`, err)
+            
+            // 如果SFTP失败，尝试通过exec执行pwd（作为后备方案）
+            const sshClient = this.sshClients.get(connectionId)
+            if (!sshClient) {
+              resolve({
+                success: false,
+                error: 'SSH client not found'
+              })
+              return
+            }
+
+            // 使用ssh2的exec功能静默执行pwd命令
+            const command = 'pwd'
+            sshClient.exec(command, (execErr, stream) => {
+              if (execErr) {
+                console.error(`Both SFTP and exec failed for connection ${connectionId}:`, execErr)
+                resolve({
+                  success: false,
+                  error: `Failed to get working directory: ${err.message} (exec also failed: ${execErr.message})`
+                })
+                return
+              }
+
+              let output = ''
+              stream.on('data', (data: Buffer) => {
+                output += data.toString()
+              })
+
+              stream.on('close', () => {
+                console.log(`Got working directory via exec for ${connectionId}: ${output.trim()}`)
+                resolve({
+                  success: true,
+                  path: output.trim()
+                })
+              })
+
+              stream.stderr.on('data', (data: Buffer) => {
+                console.warn(`stderr from pwd command: ${data.toString()}`)
+              })
+            })
+          } else {
+            console.log(`Got working directory via SFTP for ${connectionId}: ${absPath}`)
+            resolve({
+              success: true,
+              path: absPath
+            })
+          }
+        })
+      })
+    } catch (error) {
+      console.error(`Failed to get working directory for connection ${connectionId}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      }
+    }
+  }
+
+  /**
    * 列出远程目录内容
    */
   async listDirectory(connectionId: string, path: string = '.'): Promise<import('../shared/types').ListDirectoryResult> {
@@ -911,7 +983,7 @@ export class ConnectionManager extends EventEmitter {
       return
     }
 
-    console.log(`[ResourceMonitor] Starting resource monitoring for connection ${connectionId}`)
+    // console.log(`[ResourceMonitor] Starting resource monitoring for connection ${connectionId}`)
 
     // 如果已经有定时器，先清除
     const existingTimer = this.resourceTimers.get(connectionId)
@@ -939,7 +1011,7 @@ export class ConnectionManager extends EventEmitter {
     }, 3000)
 
     this.resourceTimers.set(connectionId, timer)
-    console.log(`[ResourceMonitor] Resource monitoring timer started for ${connectionId}`)
+    // console.log(`[ResourceMonitor] Resource monitoring timer started for ${connectionId}`)
   }
 
   // 停止资源监控

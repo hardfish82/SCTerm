@@ -225,4 +225,13 @@ export interface IPCChannels {
   'sftp:rename': { connectionId: string; oldPath: string; newPath: string }
   'sftp:mkdir': { connectionId: string; path: string }
   'sftp:rmdir': { connectionId: string; path: string }
+  
+  // Working directory management
+  'pwd:get': { connectionId: string }
+}
+
+export interface GetWorkingDirectoryResult {
+  success: boolean
+  path?: string
+  error?: string
 }

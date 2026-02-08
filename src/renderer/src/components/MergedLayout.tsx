@@ -86,6 +86,8 @@ function MergedLayoutComponent({
   const [isDraggingHostManager, setIsDraggingHostManager] = useState(false)
   const [isDraggingFileManager, setIsDraggingFileManager] = useState(false)
   const [fileManagerCurrentPath, setFileManagerCurrentPath] = useState<string>('.')
+  // 存储每个连接的当前路径
+  const [connectionPaths, setConnectionPaths] = useState<Record<string, string>>({})
   
   // 拖拽手柄引用
   const dragStartXRef = useRef<number>(0)
@@ -131,24 +133,66 @@ function MergedLayoutComponent({
 
   // 获取当前活动连接
   const getActiveConnection = () => {
-    console.log('getActiveConnection called:', {
-      activeTerminalTab,
-      terminalTabsCount: terminalTabs.length,
-      connectionsCount: connections.length
-    })
     if (!activeTerminalTab) {
-      console.log('No active terminal tab')
       return null
     }
     const tab = terminalTabs.find((t) => t.id === activeTerminalTab)
     if (!tab) {
-      console.log('No tab found for id:', activeTerminalTab)
       return null
     }
-    const connection = connections.find((c) => c.id === tab.connectionId)
-    console.log('Found connection:', connection?.id, connection?.status)
-    return connection
+    return connections.find((c) => c.id === tab.connectionId)
   }
+
+  // 处理路径更新（从终端cd命令回调）
+  const handlePathChange = useCallback((connectionId: string, path: string) => {
+    console.log('[MergedLayout] handlePathChange (来自终端):', { connectionId, path })
+    
+    // 存储连接路径
+    setConnectionPaths(prev => {
+      const storedPath = prev[connectionId]
+      if (storedPath === path) {
+        console.log('[MergedLayout] 连接路径未变化，跳过存储:', connectionId)
+        return prev
+      }
+      console.log('[MergedLayout] 存储连接路径:', connectionId, '->', path)
+      return {
+        ...prev,
+        [connectionId]: path
+      }
+    })
+    
+    // 如果文件管理器是打开的，且是当前活动连接，则更新fileManagerCurrentPath
+    const activeConnection = getActiveConnection()
+    if (isFileManagerOpen && activeConnection && activeConnection.id === connectionId) {
+      console.log('[MergedLayout] 检查是否更新文件管理器路径:', {
+        newPath: path,
+        currentPath: fileManagerCurrentPath,
+        connectionMatch: true
+      })
+      
+      // 只要路径不同就更新，现在是单向同步：终端更新文件管理器，但文件管理器导航不影响终端
+      if (fileManagerCurrentPath !== path) {
+        console.log('[MergedLayout] 更新文件管理器路径:', path)
+        setFileManagerCurrentPath(path)
+      } else {
+        console.log('[MergedLayout] 文件管理器路径未变化，跳过更新')
+      }
+    }
+  }, [isFileManagerOpen, fileManagerCurrentPath])
+
+  // 当文件管理器打开时，使用当前连接存储的路径
+  useEffect(() => {
+    if (isFileManagerOpen) {
+      const activeConnection = getActiveConnection()
+      if (activeConnection) {
+        const storedPath = connectionPaths[activeConnection.id]
+        if (storedPath && storedPath !== fileManagerCurrentPath) {
+          console.log('[MergedLayout] 初始化文件管理器路径为存储路径:', storedPath)
+          setFileManagerCurrentPath(storedPath)
+        }
+      }
+    }
+  }, [isFileManagerOpen, connectionPaths, fileManagerCurrentPath])
 
   // 主机管理器拖拽处理函数
   const startHostManagerDrag = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
@@ -435,10 +479,12 @@ function MergedLayoutComponent({
                       connection={connections.find((c) => c.id === tab.connectionId)}
                       isVisible={activeTerminalTab === tab.id}
                       onCurrentPathChange={(path) => {
-                        // 当终端路径变化时，更新文件管理器的路径
-                        if (isFileManagerOpen && tab.connectionId === getActiveConnection()?.id) {
-                          setFileManagerCurrentPath(path)
-                        }
+                        console.log('[MergedLayout] TerminalView onCurrentPathChange callback called:', {
+                          connectionId: tab.connectionId,
+                          path
+                        })
+                        // 使用新的handlePathChange函数来处理路径更新
+                        handlePathChange(tab.connectionId, path)
                       }}
                     />
                   </div>

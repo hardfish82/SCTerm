@@ -201,7 +201,7 @@ app.whenReady().then(() => {
     })
 
     connectionManager.on('resource:metrics', (data) => {
-      console.log('Forwarding resource metrics to renderer:', data.connectionId)
+      // console.log('Forwarding resource metrics to renderer:', data.connectionId)
       if (mainWindow) {
         mainWindow.webContents.send('resource:metrics', data)
       }
@@ -300,70 +300,17 @@ function setupIPCHandlers(
     console.log(`Listing directory for connection ${connectionId}, path: ${path || '.'}`)
     
     try {
-      // 获取SFTP会话
-      const sftp = await connectionManager.getSFTP(connectionId)
-      
-      // 如果没有提供路径，使用当前目录
-      const listPath = path || '.'
-      
-      return new Promise((resolve) => {
-        sftp.readdir(listPath, (err, list) => {
-          if (err) {
-            console.error(`Failed to list directory ${listPath}:`, err)
-            resolve({
-              success: false,
-              path: listPath,
-              files: [],
-              error: err.message
-            })
-            return
-          }
-          
-          // 转换文件列表为前端需要的格式
-          const files = list.map(item => {
-            // 从长格式文件名中提取信息
-            const stats = item.longname
-            let type: FileType = 'file'
-            let permissions = ''
-            
-            if (stats) {
-              // 解析长格式：-rw-r--r-- 1 user group 1234 Jan 1 12:00 filename
-              const parts = stats.trim().split(/\s+/)
-              if (parts.length >= 9) {
-                permissions = parts[0]
-                // 判断文件类型
-                if (permissions.startsWith('d')) {
-                  type = 'directory'
-                } else if (permissions.startsWith('l')) {
-                  type = 'symlink'
-                }
-              }
-            }
-            
-            return {
-              name: item.filename,
-              type: type as 'file' | 'directory' | 'symlink',
-              size: item.attrs?.size || 0,
-              modifiedTime: item.attrs?.mtime ? item.attrs.mtime * 1000 : Date.now(),
-              permissions: permissions || '----------'
-            }
-          })
-          
-          console.log(`Found ${files.length} files in ${listPath}`)
-          resolve({
-            success: true,
-            path: listPath,
-            files
-          })
-        })
-      })
+      // 使用 connectionManager 的 listDirectory 方法
+      const result = await connectionManager.listDirectory(connectionId, path || '.')
+      console.log(`Found ${result.success ? result.files.length : 0} files in ${result.path}`)
+      return result
     } catch (error) {
-      console.error(`Failed to get SFTP session for connection ${connectionId}:`, error)
+      console.error(`Failed to list directory for connection ${connectionId}:`, error)
       return {
         success: false,
         path: path || '.',
         files: [],
-        error: error instanceof Error ? error.message : 'Failed to get SFTP session'
+        error: error instanceof Error ? error.message : 'Failed to list directory'
       }
     }
   })
@@ -456,6 +403,22 @@ function setupIPCHandlers(
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Remove directory failed'
+      }
+    }
+  })
+
+  // Working directory management
+  ipcMain.handle('pwd:get', async (_, { connectionId }) => {
+    console.log(`Getting working directory for connection ${connectionId}`)
+    try {
+      const result = await connectionManager.getWorkingDirectory(connectionId)
+      console.log(`Working directory for ${connectionId}: ${result.success ? result.path : 'error'}`)
+      return result
+    } catch (error) {
+      console.error(`Failed to get working directory for connection ${connectionId}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get working directory'
       }
     }
   })

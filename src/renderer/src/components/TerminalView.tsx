@@ -94,24 +94,72 @@ function TerminalViewComponent({
 
   // Handle terminal input (only set up once)
   if (shouldInitialize) {
+    // 缓冲用户输入，用于检测完整的命令
+    let inputBuffer = ''
+    
     terminal.onData((data) => {
       window.electronAPI.writeToTerminal({ connectionId, data })
       
-      // 检测cd命令来更新路径
-      if (onCurrentPathChange && data.startsWith('cd ')) {
-        // 延迟后通过SFTP获取当前路径（不在终端显示）
-        setTimeout(async () => {
-          try {
-            // 通过SFTP获取当前工作目录
-            const result = await window.electronAPI.listDirectory({ connectionId })
-            if (result.success && result.path) {
-              console.log('通过SFTP检测到路径变化:', result.path)
-              onCurrentPathChange(result.path)
+      // 累积输入到缓冲，用于检测完整命令
+      inputBuffer += data
+      
+      // 检测回车/换行符，表示命令输入完成
+      if (data.includes('\r') || data.includes('\n')) {
+        // 检查缓冲中是否包含cd命令
+        if (onCurrentPathChange && inputBuffer.trim()) {
+          const lines = inputBuffer.split(/[\r\n]+/)
+          let cdDetected = false
+          
+          for (const line of lines) {
+            const trimmedLine = line.trim()
+            // 检测cd命令的各种形式：cd, cd .., cd /path, cd ~, cd -
+            if (trimmedLine === 'cd' || trimmedLine.startsWith('cd ')) {
+              console.log('检测到完整的cd命令:', trimmedLine)
+              cdDetected = true
+              // 延迟更长时间，确保命令执行完成
+              setTimeout(async () => {
+                try {
+                  console.log('开始获取当前工作目录...')
+                  const result = await window.electronAPI.getWorkingDirectory(connectionId)
+                  console.log('getWorkingDirectory结果:', result)
+                  if (result.success && result.path) {
+                    console.log('后台静默检测到路径变化:', result.path)
+                    onCurrentPathChange(result.path)
+                  } else if (result.error) {
+                    console.warn('获取当前路径失败:', result.error)
+                    // 优雅降级：使用SFTP获取路径
+                    try {
+                      console.log('尝试通过SFTP回退获取路径...')
+                      const sftpResult = await window.electronAPI.listDirectory({ connectionId })
+                      console.log('SFTP回退结果:', sftpResult)
+                      if (sftpResult.success && sftpResult.path) {
+                        console.log('通过SFTP回退检测到路径变化:', sftpResult.path)
+                        onCurrentPathChange(sftpResult.path)
+                      }
+                    } catch (fallbackError) {
+                      console.error('SFTP回退也失败:', fallbackError)
+                    }
+                  }
+                } catch (error) {
+                  console.error('获取当前路径失败:', error)
+                }
+              }, 1000) // 给cd命令更长的执行时间
+              break
             }
-          } catch (error) {
-            console.error('获取当前路径失败:', error)
           }
-        }, 500) // 给cd命令一些执行时间
+          
+          // 无论是否检测到cd命令，都打印日志
+          if (!cdDetected) {
+            console.log('未检测到cd命令，输入缓冲内容:', inputBuffer)
+          }
+        }
+        // 清空缓冲
+        inputBuffer = ''
+      }
+      
+      // 如果缓冲过长，清空它（防止内存泄漏）
+      if (inputBuffer.length > 1000) {
+        inputBuffer = ''
       }
     })
   }
@@ -184,21 +232,31 @@ function TerminalViewComponent({
 
           // 连接成功后获取当前路径 - 通过SFTP而不是终端命令
           if (data.status === 'connected' && onCurrentPathChange) {
-            // 延迟一点时间，确保终端和SFTP已初始化
+            // 延迟一点时间，确保终端已初始化
             setTimeout(async () => {
               try {
-                // 通过SFTP获取当前工作目录
-                const result = await window.electronAPI.listDirectory({ connectionId })
+                // 使用新的优雅方案获取当前路径
+                const result = await window.electronAPI.getWorkingDirectory(connectionId)
                 if (result.success && result.path) {
-                  console.log('连接成功后通过SFTP获取当前路径:', result.path)
+                  console.log('连接成功后获取当前路径:', result.path)
                   onCurrentPathChange(result.path)
-                } else {
-                  console.warn('无法通过SFTP获取当前路径，结果:', result)
+                } else if (result.error) {
+                  console.warn('连接成功后获取当前路径失败:', result.error)
+                  // 优雅降级：使用SFTP获取路径
+                  try {
+                    const sftpResult = await window.electronAPI.listDirectory({ connectionId })
+                    if (sftpResult.success && sftpResult.path) {
+                      console.log('通过SFTP回退获取当前路径:', sftpResult.path)
+                      onCurrentPathChange(sftpResult.path)
+                    }
+                  } catch (fallbackError) {
+                    console.error('SFTP回退也失败:', fallbackError)
+                  }
                 }
               } catch (error) {
                 console.error('连接成功后获取当前路径失败:', error)
               }
-            }, 1000) // 给SFTP一些初始化时间
+            }, 500)
           }
 
           // 只有当tab可见时才显示断开/错误消息

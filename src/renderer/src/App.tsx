@@ -48,6 +48,19 @@ declare global {
       onResourceMetrics: (
         callback: (data: { connectionId: string; metrics: ResourceMetrics }) => void
       ) => () => void
+      
+      // File management APIs
+      listDirectory: (params: { connectionId: string; path?: string }) => Promise<{
+        success: boolean
+        files?: any[]
+        path?: string
+        error?: string
+      }>
+      getWorkingDirectory: (connectionId: string) => Promise<{
+        success: boolean
+        path?: string
+        error?: string
+      }>
     }
   }
 }
