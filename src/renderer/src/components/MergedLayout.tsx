@@ -263,71 +263,74 @@ function MergedLayoutComponent({
   // 处理键盘快捷键
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 检查焦点是否在输入元素上
-      const activeElement = document.activeElement
-      const isInputFocused = activeElement && 
-        (activeElement.tagName === 'INPUT' || 
-         activeElement.tagName === 'TEXTAREA' ||
-         activeElement.classList.contains('xterm') ||
-         activeElement.closest('.terminal-container'))
+    // 检查焦点是否在普通输入元素上
+    const activeElement = document.activeElement
+    const isNormalInputFocused = activeElement && 
+      (activeElement.tagName === 'INPUT' || 
+       activeElement.tagName === 'TEXTAREA')
 
-      // 如果焦点在终端或输入元素上，不处理应用级别的快捷键
-      // 但允许一些不影响终端输入的快捷键（如 Ctrl+H, Ctrl+,）
-      if (isInputFocused) {
-        // 只允许不影响终端输入的快捷键
-        if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
-          e.preventDefault()
-          setIsHostManagerOpen((prev) => !prev)
-          return
-        }
-        
-        if ((e.ctrlKey || e.metaKey) && e.key === ',') {
-          e.preventDefault()
-          setIsSettingsOpen(true)
-          return
-        }
-        
-        // 其他快捷键在终端有焦点时跳过
-        return
-      }
-
-      // Ctrl/Cmd + H: 切换主机管理器
+    // 如果是普通输入元素（文本输入框、文本域），跳过某些快捷键
+    if (isNormalInputFocused) {
+      // 对于普通输入元素，只允许一些特殊的快捷键
       if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
         e.preventDefault()
         setIsHostManagerOpen((prev) => !prev)
+        return
       }
-
-      // Ctrl/Cmd + ,: 打开设置
+      
       if ((e.ctrlKey || e.metaKey) && e.key === ',') {
         e.preventDefault()
         setIsSettingsOpen(true)
+        return
       }
+      
+      // 其他快捷键在普通输入有焦点时跳过
+      return
+    }
 
-      // Ctrl/Cmd + R: 重新连接当前终端
-      if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTerminalTab) {
-        e.preventDefault()
-        onReconnectTerminalTab(activeTerminalTab)
-      }
+    // 如果焦点在终端上，允许所有的快捷键
+    const isTerminalFocused = activeElement && 
+      (activeElement.classList.contains('xterm') ||
+       activeElement.closest('.terminal-container'))
+    
+    // 全局快捷键，无论焦点在哪里都应生效
+    // Ctrl/Cmd + H: 切换主机管理器
+    if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
+      e.preventDefault()
+      setIsHostManagerOpen((prev) => !prev)
+    }
 
-      // Ctrl/Cmd + W: 关闭当前终端标签页
-      if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
-        e.preventDefault()
-        onCloseTerminalTab(activeTerminalTab)
-      }
+    // Ctrl/Cmd + ,: 打开设置
+    if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+      e.preventDefault()
+      setIsSettingsOpen(true)
+    }
 
-      // Ctrl/Cmd + Tab: 切换终端标签页
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
-        e.preventDefault()
-        onNextTerminalTab()
-      }
+    // Ctrl/Cmd + R: 重新连接当前终端
+    if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTerminalTab) {
+      e.preventDefault()
+      onReconnectTerminalTab(activeTerminalTab)
+    }
 
-      // Ctrl/Cmd + F: 切换文件管理器
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-        e.preventDefault()
-        if (getActiveConnection()) {
-          setIsFileManagerOpen((prev) => !prev)
-        }
+    // Ctrl/Cmd + W: 关闭当前终端标签页
+    if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
+      e.preventDefault()
+      onCloseTerminalTab(activeTerminalTab)
+    }
+
+    // Ctrl/Cmd + Tab: 切换终端标签页
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
+      e.preventDefault()
+      onNextTerminalTab()
+    }
+
+    // Ctrl/Cmd + F: 切换文件管理器
+    if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
+      e.preventDefault()
+      if (getActiveConnection()) {
+        setIsFileManagerOpen((prev) => !prev)
       }
+    }
     }
 
     window.addEventListener('keydown', handleKeyDown)
@@ -389,26 +392,39 @@ function MergedLayoutComponent({
                     }}
                     onClick={() => onSwitchTerminalTab(tab.id)}
                   >
-                    <div
-                      className={`w-2 h-2 rounded-full mr-2 flex-shrink-0 ${
-                        tab.status === 'connected'
-                          ? 'bg-green-500'
-                          : tab.status === 'connecting'
-                            ? 'bg-yellow-500'
-                            : tab.status === 'error'
-                              ? 'bg-red-500'
+                    {/* 合并连接状态灯和重连按钮 */}
+                    {(tab.status === 'disconnected' || tab.status === 'error') ? (
+                      <button
+                        className="w-4 h-4 flex items-center justify-center rounded-full mr-2 flex-shrink-0 bg-red-500 hover:bg-blue-500 transition-colors"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onReconnectTerminalTab(tab.id)
+                        }}
+                        title="重新连接"
+                      >
+                        <span className="text-xs text-white">↻</span>
+                      </button>
+                    ) : (
+                      <div
+                        className={`w-2 h-2 rounded-full mr-2 flex-shrink-0 ${
+                          tab.status === 'connected'
+                            ? 'bg-green-500'
+                            : tab.status === 'connecting'
+                              ? 'bg-yellow-500'
                               : 'bg-gray-500'
-                      }`}
-                    />
+                        }`}
+                      />
+                    )}
                     <span className="text-xs text-gray-300 whitespace-nowrap overflow-hidden text-ellipsis flex-1 min-w-0">
                       {tab.title}
                     </span>
                     <button
-                      className="ml-1 text-gray-400 hover:text-white flex-shrink-0 text-xs"
+                      className="text-gray-400 hover:text-red-400 flex-shrink-0 text-xs"
                       onClick={(e) => {
                         e.stopPropagation()
                         onCloseTerminalTab(tab.id)
                       }}
+                      title="关闭标签页"
                     >
                       ✕
                     </button>
