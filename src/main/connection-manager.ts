@@ -1094,6 +1094,17 @@ export class ConnectionManager extends EventEmitter {
 
     const now = Date.now()
     const timestamp = now
+    const getNetworkStatsCmd = `
+if [ -f /proc/net/dev ]; then 
+  cat /proc/net/dev | sed 's/:/ /g' | awk '$1 !~ /^(lo|veth|br)/ && $1 !~ /Inter-|face/ {print $2, $10; exit}' || echo "0 0";
+else 
+  if command -v netstat >/dev/null 2>&1; then 
+    netstat -i | awk 'NR>2 && $1 !~ /^(lo|veth|br|Iface|Kernel)/ {print $4, $8; exit}' || echo "0 0";
+  else 
+    echo '0 0'; 
+  fi; 
+fi
+`.trim().replace(/\n/g, ' ');
 
     // 执行命令获取资源信息
     const commands = [
@@ -1103,8 +1114,8 @@ export class ConnectionManager extends EventEmitter {
       "free -m | grep 'Mem:' | awk '{print $2, $3, $4}' 2>/dev/null || echo '0 0 0'",
       // 磁盘信息
       "df -h / | tail -1 | awk '{print $2, $3, $5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
-      // 网络信息
-      "cat /proc/net/dev 2>/dev/null | grep -E '^(eth0|ens|enp|wlan|wlp)' | head -1 | awk '{print $2, $10}' 2>/dev/null || echo '0 0'"
+      // 网络信息 - 改进的命令，兼容更多系统和接口
+      getNetworkStatsCmd
     ]
 
     const results = await Promise.all(
@@ -1149,10 +1160,29 @@ export class ConnectionManager extends EventEmitter {
     
     if (lastStats) {
       const timeDiff = (now - lastStats.lastTimestamp) / 1000 // 秒
+      console.log(`[ResourceMonitor] Network stats for ${connectionId}: timeDiff=${timeDiff}s, rx=${rxBytes}, lastRx=${lastStats.lastRxBytes}, tx=${txBytes}, lastTx=${lastStats.lastTxBytes}`)
+      
       if (timeDiff > 0) {
         downloadSpeed = (rxBytes - lastStats.lastRxBytes) / timeDiff / 1024 // KB/s
         uploadSpeed = (txBytes - lastStats.lastTxBytes) / timeDiff / 1024 // KB/s
+        
+        console.log(`[ResourceMonitor] Calculated speeds for ${connectionId}: download=${downloadSpeed}KB/s, upload=${uploadSpeed}KB/s`)
+        
+        // 过滤掉异常值：如果速度突然变得非常大（可能是计数器重置），则设为0
+        if (downloadSpeed < 0 || downloadSpeed > 1000000) {
+          console.log(`[ResourceMonitor] Filtering abnormal download speed: ${downloadSpeed}KB/s`)
+          downloadSpeed = 0
+        }
+        if (uploadSpeed < 0 || uploadSpeed > 1000000) {
+          console.log(`[ResourceMonitor] Filtering abnormal upload speed: ${uploadSpeed}KB/s`)
+          uploadSpeed = 0
+        }
+      } else {
+        console.log(`[ResourceMonitor] Time difference is zero or negative for ${connectionId}: ${timeDiff}s`)
       }
+    } else {
+      // 首次运行，初始化统计但速度为0
+      console.log(`[ResourceMonitor] First network stats for ${connectionId}: rx=${rxBytes}, tx=${txBytes}`)
     }
     
     // 更新网络统计

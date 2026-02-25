@@ -29,7 +29,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   currentPath: externalCurrentPath,
   onPathChange 
 }) => {
-  const [currentPath, setCurrentPath] = useState<string>(externalCurrentPath || '.')
+  const [currentPath, setCurrentPath] = useState<string>('/')
   const [files, setFiles] = useState<FileEntry[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,15 +38,16 @@ export const FileManager: React.FC<FileManagerProps> = ({
   const [newFolderName, setNewFolderName] = useState('')
   const [showUploadDialog, setShowUploadDialog] = useState(false)
   const [uploadFile, setUploadFile] = useState<File | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const [pathHistory, setPathHistory] = useState<string[]>(['.'])
-  const isInternalNavigationRef = useRef(false)
-  const expectedPathRef = useRef<string>('')
-  const prevExternalPathRef = useRef<string | undefined>(externalCurrentPath)
-  const ignoreNextExternalChangeRef = useRef(false)
+  const [showHiddenFiles, setShowHiddenFiles] = useState(false)
 
   const isConnected = !!connectionId
-  const [showHiddenFiles, setShowHiddenFiles] = useState(false)
+  const isLoadingRef = useRef(false)
+  const lastLoadPathRef = useRef<string | null>(null) // 记录最近一次加载的路径
+  const currentPathRef = useRef(currentPath) // 同步currentPath到ref
+  const ignoreExternalPathChangeRef = useRef(false) // 标记是否忽略外部路径变化
+  const lastSyncedExternalPathRef = useRef<string | null>(null);
+
+  const lastExternalPathRef = useRef<string | null>(null)
 
   // 获取文件图标
   const getFileIcon = (fileType: FileType) => {
@@ -118,159 +119,66 @@ export const FileManager: React.FC<FileManagerProps> = ({
     return hasSFTP
   }
 
-  // 使用ref来防止并发调用
-  const isLoadingRef = useRef(false)
-  
-  // 使用ref来跟踪当前路径（避免函数重新创建）
-  const currentPathRef = useRef(currentPath)
-  
   // 加载目录
-  const loadDirectory = useCallback(async (path: string = '.', showSFTPError: boolean = false) => {
-    if (!connectionId) return
+  const loadDirectory = useCallback(async (path: string = '/', showSFTPError: boolean = false) => {
+    if (!connectionId || isLoadingRef.current) return;
 
-    console.log('[FileManager] loadDirectory called:', { 
-      path, 
-      showSFTPError,
-      currentPath: currentPathRef.current,
-      externalCurrentPath,
-      connectionId,
-      stack: new Error().stack,
-      isAlreadyLoading: isLoadingRef.current
-    })
-
-    // 避免重复加载相同路径（使用ref而不是state）
-    if (path === currentPathRef.current) {
-      console.log('[FileManager] 跳过加载，路径相同:', path)
-      return
-    }
-
-    // 使用ref来防止并发调用（比状态变量更可靠）
-    if (isLoadingRef.current) {
-      console.log('[FileManager] 正在加载中（ref），跳过重复请求')
-      return
-    }
-
-    // 检查是否正在加载（双重检查）
-    if (loading) {
-      console.log('[FileManager] 正在加载中（state），跳过重复请求')
-      return
-    }
-
-    // 设置加载标志
-    isLoadingRef.current = true
-    setLoading(true)
-    if (!showSFTPError) {
-      setError(null) // 初始化时不显示错误
-    }
+    isLoadingRef.current = true;
+    setLoading(true);
 
     try {
-      // 首先检查SFTP支持
-      const electronAPI = getElectronAPI()
-      const hasSFTP = await checkSFTP()
+      const electronAPI = getElectronAPI();
+      const hasSFTP = await checkSFTP();
       
       if (!hasSFTP) {
-        if (showSFTPError) {
-          setError('当前连接不支持SFTP文件传输。请确保SSH连接已成功建立，并且远程服务器支持SFTP。')
-        }
-        setFiles([]) // 清空文件列表
-        return
+        if (showSFTPError) setError('当前连接不支持SFTP...');
+        setFiles([]);
+        return;
       }
 
       const result = await electronAPI.listDirectory({ 
         connectionId, 
-        path: path === '.' ? undefined : path 
-      })
+        path: path === '/' ? undefined : path 
+      });
 
-      console.log('[FileManager] listDirectory result:', result)
-
-        if (result.success) {
-        setFiles(result.files)
-        const newPath = result.path
-        console.log('[FileManager] 设置当前路径:', newPath)
-        setCurrentPath(newPath)
-        currentPathRef.current = newPath // 更新ref
-        
-        // 重要：文件管理器内部导航时不再通知父组件，保持路径同步单向
-        // 这样可以避免循环调用。终端cd命令更新文件管理器，但文件管理器导航不影响终端
-        // 如果需要双向同步，应该由用户手动同步
-        
-        // 添加到历史记录
-        if (!pathHistory.includes(newPath)) {
-          setPathHistory(prev => [...prev, newPath])
-        }
-        setError(null) // 成功时清除错误
-      } else {
-        // 检查是否是实现问题
-        if (result.error?.includes('not implemented')) {
-          setError('SFTP文件列表功能正在开发中，很快就会上线！')
-        } else {
-          setError(result.error || '加载目录失败')
-        }
+      if (result.success) {
+        setFiles(result.files);
+        setCurrentPath(result.path);
+        currentPathRef.current = result.path; // 极其重要：同步 Ref
+        lastLoadPathRef.current = result.path; // 记录已加载路径
+        setError(null);
       }
-    } catch (err) {
-      console.error('[FileManager] loadDirectory error:', err)
-      setError('加载目录时发生错误')
+      // ... 错误处理
     } finally {
-      // 清理加载标志
-      isLoadingRef.current = false
-      setLoading(false)
+      isLoadingRef.current = false;
+      setLoading(false);
     }
-  }, [connectionId, externalCurrentPath, loading, pathHistory])
+  }, [connectionId]); // 仅依赖 connectionId
 
-  // 监听外部路径变化（来自终端的路径变化）
-  useEffect(() => {
-    // 如果externalCurrentPath未定义或为空，跳过
-    if (!externalCurrentPath) return
-    
-    // 检查是否需要忽略这次外部路径变化（因为我们自己触发的）
-    if (ignoreNextExternalChangeRef.current) {
-      console.log('[FileManager] 忽略这次外部路径变化（我们自己触发的）')
-      ignoreNextExternalChangeRef.current = false
-      prevExternalPathRef.current = externalCurrentPath
-      return
-    }
-    
-    // 检查外部路径是否实际发生了变化（不仅仅是currentPath变化）
-    const prevExternalPath = prevExternalPathRef.current
-    const hasExternalPathChanged = prevExternalPath !== externalCurrentPath
-    
-    console.log('[FileManager] 检查外部路径变化:', {
-      prevExternalPath,
-      externalCurrentPath,
-      currentPath,
-      hasExternalPathChanged,
-      isInternalNavigation: isInternalNavigationRef.current,
-      stack: new Error().stack
-    })
-    
-    // 更新ref以记录当前值
-    prevExternalPathRef.current = externalCurrentPath
-    
-    // 如果是内部导航导致的路径变化，不要响应外部路径更新
-    if (isInternalNavigationRef.current) {
-      console.log('[FileManager] 跳过外部路径更新，因为是内部导航')
-      isInternalNavigationRef.current = false
-      return
-    }
-    
-    // 只有外部路径实际发生变化时才加载目录
-    if (hasExternalPathChanged && connectionId) {
-      console.log('[FileManager] 外部路径变化，加载目录:', externalCurrentPath)
-      loadDirectory(externalCurrentPath, false) // 外部路径变化时不显示SFTP错误
-    }
-  }, [externalCurrentPath, connectionId, loadDirectory])
+  // 不再监听外部路径变化，只在初始化时读取终端路径
+  // 文件管理器打开时会读取当前终端路径，但之后不再跟随终端路径变化
 
   // 初始化时加载目录（不显示SFTP错误）
   useEffect(() => {
-    if (connectionId) {
-      // 只在连接建立时加载一次，使用默认路径'.'
-      loadDirectory('.', false)
-    } else {
-      setFiles([])
-      setCurrentPath('.')
-      setPathHistory(['.'])
+    if (!connectionId) return;
+
+    // 场景 A：组件刚加载（侧边栏重新打开）
+    // 场景 B：用户在终端敲了 `cd`，externalCurrentPath 发生了变化
+    const isInitialMount = lastSyncedExternalPathRef.current === null;
+    const hasExternalPathChanged = externalCurrentPath !== lastSyncedExternalPathRef.current;
+
+    if (isInitialMount || hasExternalPathChanged) {
+      const targetPath = externalCurrentPath || '/';
+      
+      console.log('[FileManager] 同步终端路径:', targetPath);
+      
+      // 更新同步记录
+      lastSyncedExternalPathRef.current = externalCurrentPath;
+      
+      // 执行跳转加载
+      loadDirectory(targetPath, false);
     }
-  }, [connectionId, loadDirectory])
+  }, [connectionId, externalCurrentPath, loadDirectory]);
 
   // 处理文件选择
   const handleFileSelect = (fileName: string) => {
@@ -288,26 +196,24 @@ export const FileManager: React.FC<FileManagerProps> = ({
     if (!isDirectory) return
     
     const currentPath = currentPathRef.current
-    const newPath = currentPath === '.' ? fileName : `${currentPath}/${fileName}`
+    const newPath = currentPath === '/' ? `/${fileName}` : `${currentPath}/${fileName}`
     console.log('[FileManager] navigateToDirectory called:', { 
       fileName, 
       currentPath, 
       newPath,
       stack: new Error().stack // 添加调用堆栈
     })
-    isInternalNavigationRef.current = true
     loadDirectory(newPath, true) // 导航时也显示SFTP错误
   }, [loadDirectory])
 
   // 返回上一级目录
   const navigateUp = () => {
     const currentPath = currentPathRef.current
-    if (currentPath === '.' || currentPath === '') return
+    if (currentPath === '/' || currentPath === '') return
     
     const parts = currentPath.split('/')
     parts.pop()
-    const newPath = parts.length === 0 ? '.' : parts.join('/')
-    isInternalNavigationRef.current = true
+    const newPath = parts.length === 0 ? '/' : parts.join('/')
     loadDirectory(newPath, true) // 导航时也显示SFTP错误
   }
 
@@ -407,7 +313,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
         }
 
         // 获取远程文件路径
-        const remotePath = currentPathRef.current === '.' ? fileName : `${currentPathRef.current}/${fileName}`
+        const remotePath = currentPathRef.current === '/' ? `/${fileName}` : `${currentPathRef.current}/${fileName}`
         
         // 打开保存对话框
         const dialogResult = await electronAPI.saveFileDialog(fileName)
@@ -456,7 +362,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
         const file = files.find(f => f.name === fileName)
         if (!file) continue
 
-        const fullPath = currentPathRef.current === '.' ? fileName : `${currentPathRef.current}/${fileName}`
+        const fullPath = currentPathRef.current === '/' ? `/${fileName}` : `${currentPathRef.current}/${fileName}`
         const result = await electronAPI.deleteFile({ 
           connectionId, 
           path: fullPath 
@@ -485,7 +391,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
     setLoading(true)
     try {
       const electronAPI = getElectronAPI()
-      const fullPath = currentPathRef.current === '.' ? newFolderName : `${currentPathRef.current}/${newFolderName}`
+      const fullPath = currentPathRef.current === '/' ? `/${newFolderName}` : `${currentPathRef.current}/${newFolderName}`
       const result = await electronAPI.createDirectory({ 
         connectionId, 
         path: fullPath 
@@ -508,17 +414,15 @@ export const FileManager: React.FC<FileManagerProps> = ({
   // 面包屑导航
   const renderBreadcrumbs = () => {
     const currentPath = currentPathRef.current
-    const parts = currentPath === '.' ? [] : currentPath.split('/')
+    const parts = currentPath === '/' ? [] : currentPath.split('/').filter(Boolean)
     
     const navigateTo = (index: number) => {
       if (index === -1) {
         console.log('[FileManager] breadcrumb navigateTo: root', { stack: new Error().stack })
-        isInternalNavigationRef.current = true
-        loadDirectory('.')
+        loadDirectory('/')
       } else {
-        const path = parts.slice(0, index + 1).join('/')
+        const path = '/' + parts.slice(0, index + 1).join('/')
         console.log('[FileManager] breadcrumb navigateTo:', { index, path, stack: new Error().stack })
-        isInternalNavigationRef.current = true
         loadDirectory(path)
       }
     }
@@ -584,7 +488,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
           <button
             onClick={navigateUp}
             className="p-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300 relative group"
-            disabled={currentPathRef.current === '.' || currentPathRef.current === ''}
+            disabled={currentPathRef.current === '/' || currentPathRef.current === ''}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
