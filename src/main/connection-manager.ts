@@ -246,6 +246,59 @@ export class ConnectionManager extends EventEmitter {
   }
 
   /**
+   * 解析波浪线路径为绝对路径
+   */
+  private resolveTildePath(connectionId: string, path: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      // 如果路径以~开头，需要获取绝对路径
+      if (path.startsWith('~')) {
+        console.log(`Resolving tilde path: ${path}`)
+        // 通过执行命令获取用户主目录
+        const sshClient = this.sshClients.get(connectionId)
+        if (!sshClient) {
+          reject(new Error('SSH client not found'))
+          return
+        }
+        
+        // 先获取当前用户的主目录
+        sshClient.exec('echo $HOME', (err, stream) => {
+          if (err) {
+            reject(err)
+            return
+          }
+          
+          let homeOutput = ''
+          stream.on('data', (data: Buffer) => {
+            homeOutput += data.toString()
+          })
+          
+          stream.on('close', () => {
+            const homeDir = homeOutput.trim()
+            console.log(`User home directory: ${homeDir}`)
+            
+            if (!homeDir) {
+              reject(new Error('Could not determine home directory'))
+              return
+            }
+            
+            // 将~替换为实际的主目录路径
+            const resolvedPath = path.replace(/^~/, homeDir)
+            console.log(`Resolved path: ${resolvedPath}`)
+            resolve(resolvedPath)
+          })
+          
+          stream.stderr.on('data', (data: Buffer) => {
+            console.warn(`stderr while getting home directory: ${data.toString()}`)
+          })
+        })
+      } else {
+        // 如果不是波浪线路径，直接返回
+        resolve(path)
+      }
+    })
+  }
+
+  /**
    * 获取当前工作目录
    * 使用SFTP的realpath功能获取当前工作目录，这比exec更准确
    * 因为exec创建新的会话，不继承当前shell的工作目录
@@ -324,71 +377,85 @@ export class ConnectionManager extends EventEmitter {
     try {
       const sftp = await this.getSFTP(connectionId)
       
-      return new Promise((resolve) => {
-        sftp.readdir(path, (err, list) => {
-          if (err) {
-            console.error(`Failed to list directory ${path}:`, err)
-            resolve({
-              success: false,
-              path,
-              files: [],
-              error: err.message
-            })
-            return
-          }
+      return new Promise(async (resolve) => {
+        try {
+          // 解析路径（如果需要的话）
+          const resolvedPath = await this.resolveTildePath(connectionId, path)
+          console.log(`Listing directory with resolved path: ${resolvedPath}`)
           
-          // 转换文件列表为前端需要的格式
-          const files = list.map(item => {
-            // 从长格式文件名中提取信息
-            const stats = item.longname
-            let type: import('../shared/types').FileType = 'file'
-            let permissions = ''
-            let owner = ''
-            let group = ''
+          sftp.readdir(resolvedPath, (err, list) => {
+            if (err) {
+              console.error(`Failed to list directory ${resolvedPath}:`, err)
+              resolve({
+                success: false,
+                path: resolvedPath,
+                files: [],
+                error: err.message
+              })
+              return
+            }
             
-            if (stats) {
-              // 解析长格式：-NNNN owner group size date time name
-              const parts = stats.trim().split(/\s+/)
-              if (parts.length >= 9) {
-                permissions = parts[0]
-                // 判断文件类型
-                if (permissions.startsWith('d')) {
-                  type = 'directory'
-                } else if (permissions.startsWith('l')) {
-                  type = 'symlink'
-                }
-                
-                // 尝试提取owner和group
+            // 转换文件列表为前端需要的格式
+            const files = list.map(item => {
+              // 从长格式文件名中提取信息
+              const stats = item.longname
+              let type: import('../shared/types').FileType = 'file'
+              let permissions = ''
+              let owner = ''
+              let group = ''
+              
+              if (stats) {
+                // 解析长格式：-NNNN owner group size date time name
+                const parts = stats.trim().split(/\s+/)
                 if (parts.length >= 9) {
-                  owner = parts[2] || ''
-                  group = parts[3] || ''
+                  permissions = parts[0]
+                  // 判断文件类型
+                  if (permissions.startsWith('d')) {
+                    type = 'directory'
+                  } else if (permissions.startsWith('l')) {
+                    type = 'symlink'
+                  }
+                  
+                  // 尝试提取owner和group
+                  if (parts.length >= 9) {
+                    owner = parts[2] || ''
+                    group = parts[3] || ''
+                  }
                 }
               }
-            }
+              
+              // 构建完整路径
+              const fullPath = resolvedPath === '.' ? item.filename : `${resolvedPath}/${item.filename}`
+              
+              return {
+                name: item.filename,
+                path: fullPath,
+                type,
+                size: item.attrs?.size || 0,
+                permissions: permissions || '----------',
+                owner: owner || 'unknown',
+                group: group || 'unknown',
+                modifiedTime: item.attrs?.mtime ? item.attrs.mtime * 1000 : Date.now(),
+                accessedTime: item.attrs?.atime ? item.attrs.atime * 1000 : Date.now()
+              }
+            })
             
-            // 构建完整路径
-            const fullPath = path === '.' ? item.filename : `${path}/${item.filename}`
-            
-            return {
-              name: item.filename,
-              path: fullPath,
-              type,
-              size: item.attrs?.size || 0,
-              permissions: permissions || '----------',
-              owner: owner || 'unknown',
-              group: group || 'unknown',
-              modifiedTime: item.attrs?.mtime ? item.attrs.mtime * 1000 : Date.now(),
-              accessedTime: item.attrs?.atime ? item.attrs.atime * 1000 : Date.now()
-            }
+            console.log(`Found ${files.length} files in ${resolvedPath}`)
+            resolve({
+              success: true,
+              path: resolvedPath,
+              files
+            })
           })
-          
-          console.log(`Found ${files.length} files in ${path}`)
+        } catch (error) {
+          console.error(`Failed to resolve path ${path}:`, error)
           resolve({
-            success: true,
+            success: false,
             path,
-            files
+            files: [],
+            error: `Failed to resolve path: ${error instanceof Error ? error.message : String(error)}`
           })
-        })
+        }
       })
     } catch (error) {
       console.error(`Failed to get SFTP session for connection ${connectionId}:`, error)
@@ -410,7 +477,9 @@ export class ConnectionManager extends EventEmitter {
     remotePath: string
   ): Promise<import('../shared/types').SFTPOperationResult> {
     try {
-      console.log(`Uploading file: local=${localPath}, remote=${remotePath}`)
+      // 解析远程路径（如果需要的话）
+      const resolvedRemotePath = await this.resolveTildePath(connectionId, remotePath)
+      console.log(`Uploading file: local=${localPath}, remote=${resolvedRemotePath}`)
       
       // 检查本地文件是否存在
       const fs = require('fs')
@@ -427,7 +496,7 @@ export class ConnectionManager extends EventEmitter {
       
       return new Promise((resolve) => {
         // 获取远程文件写入流
-        const writeStream = sftp.createWriteStream(remotePath)
+        const writeStream = sftp.createWriteStream(resolvedRemotePath)
         
         // 创建本地文件读流
         const readStream = fs.createReadStream(localPath)
@@ -462,7 +531,7 @@ export class ConnectionManager extends EventEmitter {
         })
 
         writeStream.on('error', (err: Error) => {
-          console.error(`Write stream error for ${remotePath}:`, err)
+          console.error(`Write stream error for ${resolvedRemotePath}:`, err)
           readStream.destroy()
           resolve({
             success: false,
@@ -471,7 +540,7 @@ export class ConnectionManager extends EventEmitter {
         })
 
         writeStream.on('close', () => {
-          console.log(`Upload completed: ${localPath} → ${remotePath} (${transferred} bytes)`)
+          console.log(`Upload completed: ${localPath} → ${resolvedRemotePath} (${transferred} bytes)`)
           resolve({
             success: true,
             message: `File uploaded successfully (${transferred} bytes)`
@@ -499,7 +568,9 @@ export class ConnectionManager extends EventEmitter {
     localPath: string
   ): Promise<import('../shared/types').SFTPOperationResult> {
     try {
-      console.log(`Downloading file: remote=${remotePath}, local=${localPath}`)
+      // 解析远程路径（如果需要的话）
+      const resolvedRemotePath = await this.resolveTildePath(connectionId, remotePath)
+      console.log(`Downloading file: remote=${resolvedRemotePath}, local=${localPath}`)
       
       const sftp = await this.getSFTP(connectionId)
       const fs = require('fs')
@@ -507,9 +578,9 @@ export class ConnectionManager extends EventEmitter {
       
       return new Promise((resolve) => {
         // 获取文件信息以确定大小
-        sftp.stat(remotePath, (statErr: Error | undefined, stat: import('ssh2').Stats) => {
+        sftp.stat(resolvedRemotePath, (statErr: Error | undefined, stat: import('ssh2').Stats) => {
           if (statErr) {
-            console.error(`Failed to stat remote file ${remotePath}:`, statErr)
+            console.error(`Failed to stat remote file ${resolvedRemotePath}:`, statErr)
             resolve({
               success: false,
               error: `Failed to stat remote file: ${statErr.message}`
@@ -520,7 +591,7 @@ export class ConnectionManager extends EventEmitter {
           if (!stat.isFile()) {
             resolve({
               success: false,
-              error: `Remote path is not a file: ${remotePath}`
+              error: `Remote path is not a file: ${resolvedRemotePath}`
             })
             return
           }
@@ -532,7 +603,7 @@ export class ConnectionManager extends EventEmitter {
           }
 
           // 获取远程文件读取流
-          const readStream = sftp.createReadStream(remotePath)
+          const readStream = sftp.createReadStream(resolvedRemotePath)
           
           // 创建本地文件写入流
           const writeStream = fs.createWriteStream(localPath)
@@ -548,7 +619,7 @@ export class ConnectionManager extends EventEmitter {
             // 发送进度事件（如果前端需要的话）
             this.emit('transfer:progress', {
               connectionId,
-              fileName: path.basename(remotePath),
+              fileName: path.basename(resolvedRemotePath),
               progress,
               transferred,
               total: fileSize,
@@ -558,7 +629,7 @@ export class ConnectionManager extends EventEmitter {
 
           // 错误处理
           readStream.on('error', (err: Error) => {
-            console.error(`Read stream error for ${remotePath}:`, err)
+            console.error(`Read stream error for ${resolvedRemotePath}:`, err)
             writeStream.destroy()
             resolve({
               success: false,
@@ -576,7 +647,7 @@ export class ConnectionManager extends EventEmitter {
           })
 
           writeStream.on('close', () => {
-            console.log(`Download completed: ${remotePath} → ${localPath} (${transferred} bytes)`)
+            console.log(`Download completed: ${resolvedRemotePath} → ${localPath} (${transferred} bytes)`)
             resolve({
               success: true,
               message: `File downloaded successfully (${transferred} bytes)`
@@ -1160,13 +1231,13 @@ fi
     
     if (lastStats) {
       const timeDiff = (now - lastStats.lastTimestamp) / 1000 // 秒
-      console.log(`[ResourceMonitor] Network stats for ${connectionId}: timeDiff=${timeDiff}s, rx=${rxBytes}, lastRx=${lastStats.lastRxBytes}, tx=${txBytes}, lastTx=${lastStats.lastTxBytes}`)
+      // console.log(`[ResourceMonitor] Network stats for ${connectionId}: timeDiff=${timeDiff}s, rx=${rxBytes}, lastRx=${lastStats.lastRxBytes}, tx=${txBytes}, lastTx=${lastStats.lastTxBytes}`)
       
       if (timeDiff > 0) {
         downloadSpeed = (rxBytes - lastStats.lastRxBytes) / timeDiff / 1024 // KB/s
         uploadSpeed = (txBytes - lastStats.lastTxBytes) / timeDiff / 1024 // KB/s
         
-        console.log(`[ResourceMonitor] Calculated speeds for ${connectionId}: download=${downloadSpeed}KB/s, upload=${uploadSpeed}KB/s`)
+        // console.log(`[ResourceMonitor] Calculated speeds for ${connectionId}: download=${downloadSpeed}KB/s, upload=${uploadSpeed}KB/s`)
         
         // 过滤掉异常值：如果速度突然变得非常大（可能是计数器重置），则设为0
         if (downloadSpeed < 0 || downloadSpeed > 1000000) {

@@ -24,6 +24,11 @@ function TerminalViewComponent({
   const fitAddonRef = useRef<FitAddon | null>(null)
   const searchAddonRef = useRef<SearchAddon | null>(null)
   const [isConnected, setIsConnected] = useState<boolean>(false)
+  // 用于检测cd命令的输出缓冲
+  const outputBufferRef = useRef<string>('')
+  const lastPathCheckTimeRef = useRef<number>(0)
+  // 用于缓冲终端输出，直到检测到完整命令
+  const stdoutBufferRef = useRef<string>('')
 
   useEffect(() => {
     if (!terminalRef.current) return
@@ -94,73 +99,8 @@ function TerminalViewComponent({
 
   // Handle terminal input (only set up once)
   if (shouldInitialize) {
-    // 缓冲用户输入，用于检测完整的命令
-    let inputBuffer = ''
-    
     terminal.onData((data) => {
       window.electronAPI.writeToTerminal({ connectionId, data })
-      
-      // 累积输入到缓冲，用于检测完整命令
-      inputBuffer += data
-      
-      // 检测回车/换行符，表示命令输入完成
-      if (data.includes('\r') || data.includes('\n')) {
-        // 检查缓冲中是否包含cd命令
-        if (onCurrentPathChange && inputBuffer.trim()) {
-          const lines = inputBuffer.split(/[\r\n]+/)
-          let cdDetected = false
-          
-          for (const line of lines) {
-            const trimmedLine = line.trim()
-            // 检测cd命令的各种形式：cd, cd .., cd /path, cd ~, cd -
-            if (trimmedLine === 'cd' || trimmedLine.startsWith('cd ')) {
-              console.log('检测到完整的cd命令:', trimmedLine)
-              cdDetected = true
-              // 延迟更长时间，确保命令执行完成
-              setTimeout(async () => {
-                try {
-                  console.log('开始获取当前工作目录...')
-                  const result = await window.electronAPI.getWorkingDirectory(connectionId)
-                  console.log('getWorkingDirectory结果:', result)
-                  if (result.success && result.path) {
-                    console.log('后台静默检测到路径变化:', result.path)
-                    onCurrentPathChange(result.path)
-                  } else if (result.error) {
-                    console.warn('获取当前路径失败:', result.error)
-                    // 优雅降级：使用SFTP获取路径
-                    try {
-                      console.log('尝试通过SFTP回退获取路径...')
-                      const sftpResult = await window.electronAPI.listDirectory({ connectionId })
-                      console.log('SFTP回退结果:', sftpResult)
-                      if (sftpResult.success && sftpResult.path) {
-                        console.log('通过SFTP回退检测到路径变化:', sftpResult.path)
-                        onCurrentPathChange(sftpResult.path)
-                      }
-                    } catch (fallbackError) {
-                      console.error('SFTP回退也失败:', fallbackError)
-                    }
-                  }
-                } catch (error) {
-                  console.error('获取当前路径失败:', error)
-                }
-              }, 1000) // 给cd命令更长的执行时间
-              break
-            }
-          }
-          
-          // 无论是否检测到cd命令，都打印日志
-          if (!cdDetected) {
-            console.log('未检测到cd命令，输入缓冲内容:', inputBuffer)
-          }
-        }
-        // 清空缓冲
-        inputBuffer = ''
-      }
-      
-      // 如果缓冲过长，清空它（防止内存泄漏）
-      if (inputBuffer.length > 1000) {
-        inputBuffer = ''
-      }
     })
   }
 
@@ -181,6 +121,75 @@ function TerminalViewComponent({
       resizeObserver.observe(terminalRef.current)
     }
 
+    // 辅助函数：从终端标题中提取当前路径
+    // 格式: \x1b]0;user@host:~/path
+    const extractCurrentPathFromTerminalTitle = (output: string): string | null => {
+      // 匹配终端标题序列 \x1b]0;user@host:path
+      // 改进的正则：匹配从\x1b]0;开始，到\x07结束的终端标题
+      // 使用非贪婪匹配，确保只匹配到第一个\x07
+      const titleMatch = output.match(/\x1b\]0;[^:]+:(.+?)\x07/)
+      if (titleMatch && titleMatch[1]) {
+        let path = titleMatch[1].trim()
+        console.log(`[PATH] 从终端标题提取原始路径: ${path}`)
+        
+        // 清理路径：移除可能的换行符和其他控制字符
+        path = path.replace(/[\r\n]/g, '')
+        
+        // 处理相对路径（如~开头的路径）
+        if (path.startsWith('~')) {
+          // 如果需要，可以将~转换为绝对路径
+          // 但通常保持原样即可
+          console.log(`[PATH] 路径包含波浪线: ${path}`)
+        }
+        
+        console.log(`[PATH] 最终路径: ${path}`)
+        return path
+      }
+      
+      // 备选方案：尝试更宽松的匹配，处理可能的变化
+      const altMatch = output.match(/\x1b\]0;[^:]+:([^\x07]+)/)
+      if (altMatch && altMatch[1]) {
+        const path = altMatch[1].trim().replace(/[\r\n]/g, '')
+        console.log(`[PATH] 备选方案提取路径: ${path}`)
+        return path
+      }
+      
+      console.log(`[PATH] 未找到终端标题路径`)
+      return null
+    }
+    
+    // 辅助函数：从终端输出中检测可能的路径变化
+    const detectPathChangeFromOutput = (output: string): boolean => {
+      if (!onCurrentPathChange) return false
+      
+      console.log(`[PATH] 检查输出中是否包含路径信息`)
+      
+      // 尝试从终端标题中提取路径
+      const path = extractCurrentPathFromTerminalTitle(output)
+      if (path) {
+        console.log(`[PATH] 检测到路径: ${path}`)
+        onCurrentPathChange(path)
+        return true
+      }
+      
+      return false
+    }
+
+    // 辅助函数：处理缓冲的终端输出
+    const processBufferedStdout = () => {
+      if (stdoutBufferRef.current.length === 0) return
+      
+      const bufferedData = stdoutBufferRef.current
+      stdoutBufferRef.current = '' // 清空缓冲
+      
+      console.log(`[BUFFER] 处理缓冲的终端输出，长度: ${bufferedData.length}`)
+
+      // 从输出中检测路径变化
+      console.log(`[BUFFER] 调用 detectPathChangeFromOutput`)
+      const detected = detectPathChangeFromOutput(bufferedData)
+      console.log(`[BUFFER] detectPathChangeFromOutput 返回: ${detected}`)
+    }
+
     // Listen for terminal data
     const unsubscribe = window.electronAPI.onTerminalData(
       (data) => {
@@ -190,35 +199,58 @@ function TerminalViewComponent({
           return
         }
         
-        console.log(`Terminal data received for ${connectionId}:`, data.connectionId, data.data.type)
+        console.log(`[DEBUG] Terminal data received for ${connectionId}:`, data.connectionId, data.data.type, 'data length:', data.data.data?.length || 0)
         
         // 严格过滤：只有匹配当前connectionId且终端实例存在时才处理
         if (data.connectionId !== connectionId) {
-          console.log(`Skipping data - connectionId mismatch: ${data.connectionId} vs ${connectionId}`)
+          console.log(`[DEBUG] Skipping data - connectionId mismatch: ${data.connectionId} vs ${connectionId}`)
           return
         }
         
         if (!terminalInstanceRef.current) {
-          console.log(`Skipping data - terminal instance not available for ${connectionId}`)
+          console.log(`[DEBUG] Skipping data - terminal instance not available for ${connectionId}`)
           return
         }
 
         const { data: terminalData, type } = data.data
+        console.log(`[DEBUG] Processing terminal data type: ${type}, data preview:`, terminalData?.substring(0, 50))
 
         if (type === 'stdout') {
           terminalInstanceRef.current.write(terminalData)
           
-          // 尝试从输出中解析路径
+          // 将数据添加到缓冲
+          stdoutBufferRef.current += terminalData
+          
+          // 检测是否包含换行符（回车），表示命令执行完成
+          if (terminalData.includes('\r') || terminalData.includes('\n')) {
+            console.log(`[BUFFER] 检测到换行符，处理缓冲数据`)
+            processBufferedStdout()
+          }
+          
+          // 如果缓冲过长，强制处理（防止内存泄漏）
+          if (stdoutBufferRef.current.length > 5000) {
+            console.log(`[BUFFER] 缓冲过长，强制处理`)
+            processBufferedStdout()
+          }
+        } else if (type === 'stderr') {
+          terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
+          
+          // 错误输出：直接处理，不缓冲
+          console.log(`[DEBUG] 直接处理stderr输出`)
+          
+          // 尝试从输出中解析路径（CLEANTERM_PWD标记）
           if (onCurrentPathChange && terminalData.includes('CLEANTERM_PWD:')) {
             const match = terminalData.match(/CLEANTERM_PWD:(.+)/)
             if (match && match[1]) {
               const path = match[1].trim()
-              console.log('检测到路径变化:', path)
+              console.log('[DEBUG] 通过CLEANTERM_PWD检测到路径变化:', path)
               onCurrentPathChange(path)
             }
           }
-        } else if (type === 'stderr') {
-          terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
+          
+          // 从错误输出中也可能检测到路径变化
+          console.log(`[DEBUG] 调用 detectPathChangeFromOutput`)
+          detectPathChangeFromOutput(terminalData)
         }
       }
     )
