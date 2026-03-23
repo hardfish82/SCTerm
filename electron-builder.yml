@@ -50,15 +50,13 @@ mac:
       arch:
         - arm64
         - x64
-    # 禁用 dmg 打包，避免 hdiutil 错误
-    # - target: dmg
-    #   arch:
-    #     - arm64
-    #     - x64
+    - target: dmg
+      arch:
+        - arm64
+        - x64
 
-# 注释掉 dmg 配置
-# dmg:
-#   artifactName: ${name}-${version}.${ext}
+dmg:
+  artifactName: ${name}-${version}-${arch}.${ext}
 
 linux:
   target:
