@@ -1156,7 +1156,7 @@ export class ConnectionManager extends EventEmitter {
     }
   }
 
-  // 获取资源指标
+  // 获取资源指标 - 支持 Linux 和 macOS
   async getResourceMetrics(connectionId: string): Promise<import('../shared/types').ResourceMetrics> {
     const sshClient = this.sshClients.get(connectionId)
     if (!sshClient) {
@@ -1165,43 +1165,122 @@ export class ConnectionManager extends EventEmitter {
 
     const now = Date.now()
     const timestamp = now
-    const getNetworkStatsCmd = `
-if [ -f /proc/net/dev ]; then 
-  cat /proc/net/dev | sed 's/:/ /g' | awk '$1 !~ /^(lo|veth|br)/ && $1 !~ /Inter-|face/ {print $2, $10; exit}' || echo "0 0";
-else 
-  if command -v netstat >/dev/null 2>&1; then 
-    netstat -i | awk 'NR>2 && $1 !~ /^(lo|veth|br|Iface|Kernel)/ {print $4, $8; exit}' || echo "0 0";
-  else 
-    echo '0 0'; 
-  fi; 
-fi
-`.trim().replace(/\n/g, ' ');
 
-    // 执行命令获取资源信息
-    const commands = [
-      // CPU使用率 - 修复：使用mpstat替代top，更兼容且准确的CPU使用率计算
-      "mpstat 1 1 | grep 'all' | awk '{print 100 - $NF}' 2>/dev/null || top -bn1 | grep '%Cpu(s)' | awk -F '[ ,]+' '{for(i=1;i<=NF;i++) if($i ~ /id/) {print 100 - $(i-1); exit}}' 2>/dev/null || echo '0'",
-      // 内存信息
-      "free -m | grep 'Mem:' | awk '{print $2, $3, $4}' 2>/dev/null || echo '0 0 0'",
-      // 磁盘信息
-      "df -h / | tail -1 | awk '{print $2, $3, $5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
-      // 网络信息 - 改进的命令，兼容更多系统和接口
-      getNetworkStatsCmd
-    ]
+    // 首先检测远程系统类型
+    let isMac = false
+    try {
+      const sysType = await this.executeSSHCommand(sshClient, "uname -s")
+      isMac = sysType.toLowerCase().includes('darwin')
+      console.log(`[ResourceMonitor] Remote system type: ${sysType}, isMac: ${isMac}`)
+    } catch (error) {
+      console.warn('[ResourceMonitor] Failed to detect system type, assuming Linux:', error)
+    }
+
+    // 根据系统类型构建命令
+    let commands: string[]
+    if (isMac) {
+      // macOS 命令
+      commands = [
+        // CPU使用率 - macOS使用top命令
+        "top -l 1 -n 0 | grep 'CPU usage' | awk '{print $3}' | sed 's/%//' 2>/dev/null || echo '0'",
+        // 内存信息 - macOS格式: PhysMem: 16G (4096M used) 4G unused
+        "vm_stat | head -5 && sysctl -n hw.memsize && top -l 1 -n 0 | grep 'PhysMem' 2>/dev/null || echo '0 0 0'",
+        // 磁盘信息 - macOS df 输出格式: Filesystem Size Used Avail Capacity iused ifree %iused Mounted on
+        "df -h / | tail -1 | awk '{print $2, $4, $5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
+        // 网络信息 - macOS使用netstat，取en0接口的<Link>行(第一行)，提取Ibytes(7)和Obytes(10)
+        "netstat -ib | awk '/^en0 / && /<Link/ {print \$7, \$10; exit}' 2>/dev/null || echo '0 0'"
+      ]
+    } else {
+      // Linux 命令
+      commands = [
+        // CPU使用率 - 使用mpstat替代top，更兼容且准确的CPU使用率计算
+        "mpstat 1 1 | grep 'all' | awk '{print 100 - $NF}' 2>/dev/null || top -bn1 | grep '%Cpu(s)' | awk -F '[ ,]+' '{for(i=1;i<=NF;i++) if($i ~ /id/) {print 100 - $(i-1); exit}}' 2>/dev/null || echo '0'",
+        // 内存信息
+        "free -m | grep 'Mem:' | awk '{print $2, $3, $4}' 2>/dev/null || echo '0 0 0'",
+        // 磁盘信息
+        "df -h / | tail -1 | awk '{print $2, $3, $5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
+        // 网络信息 - 兼容更多系统和接口
+        "(cat /proc/net/dev 2>/dev/null | sed 's/:/ /g' | awk '$1 !~ /^(lo|veth|br|docker)/ && $1 !~ /Inter-|face/ {print $2, $10; exit}') || (netstat -i 2>/dev/null | awk 'NR>2 && $1 !~ /^(lo|Iface|Kernel)/ {print $3, $7; exit}') || echo '0 0'"
+      ]
+    }
 
     const results = await Promise.all(
       commands.map(cmd => this.executeSSHCommand(sshClient, cmd))
     )
 
     // 解析CPU
-    const cpuUsage = parseFloat(results[0]) || 0
+    let cpuUsage = 0
+    if (isMac) {
+      // macOS: 直接获取百分比数值
+      cpuUsage = parseFloat(results[0]) || 0
+    } else {
+      // Linux: 原有逻辑
+      cpuUsage = parseFloat(results[0]) || 0
+    }
     
     // 解析内存
-    const memoryParts = results[1].trim().split(/\s+/)
-    const memoryTotal = parseFloat(memoryParts[0]) || 0
-    const memoryUsed = parseFloat(memoryParts[1]) || 0
-    const memoryFree = parseFloat(memoryParts[2]) || 0
-    const memoryUsage = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0
+    let memoryTotal = 0
+    let memoryUsed = 0
+    let memoryFree = 0
+    let memoryUsage = 0
+    
+    if (isMac) {
+      // macOS内存解析 - 需要更复杂的解析
+      // 格式: Pages active: 1234, wired: 5678, compressed: 123, free: 5678
+      // 或: PhysMem: 16G (4096M used) 4G unused
+      const memLine = results[1]
+      // 尝试从vm_stat和sysctl解析
+      const lines = memLine.split('\n')
+      let pageSize = 4096 // 默认page size
+      
+      // 尝试获取page size
+      try {
+        const pageSizeResult = await this.executeSSHCommand(sshClient, "sysctl -n hw.pagesize")
+        pageSize = parseInt(pageSizeResult.trim()) || 4096
+      } catch {}
+      
+      // 解析vm_stat输出
+      let freePages = 0
+      let activePages = 0
+      let inactivePages = 0
+      let wiredPages = 0
+      let compressedPages = 0
+      
+      for (const line of lines) {
+        const match = line.match(/Pages\s+(\w+):\s+(\d+)/)
+        if (match) {
+          const [, type, count] = match
+          const pages = parseInt(count)
+          switch (type.toLowerCase()) {
+            case 'free': freePages = pages; break
+            case 'active': activePages = pages; break
+            case 'inactive': inactivePages = pages; break
+            case 'wired': wiredPages = pages; break
+            case 'compressed': compressedPages = pages; break
+          }
+        }
+      }
+      
+      // 获取总内存
+      try {
+        const memsizeResult = await this.executeSSHCommand(sshClient, "sysctl -n hw.memsize")
+        memoryTotal = Math.round(parseInt(memsizeResult.trim()) / (1024 * 1024)) // 转换为MB
+      } catch {
+        memoryTotal = 0
+      }
+      
+      // 计算已使用内存 = active + wired + compressed
+      memoryUsed = Math.round((activePages + wiredPages + compressedPages) * pageSize / (1024 * 1024))
+      memoryFree = Math.round(freePages * pageSize / (1024 * 1024))
+      memoryUsage = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0
+    } else {
+      // Linux 内存解析
+      const memoryParts = results[1].trim().split(/\s+/)
+      memoryTotal = parseFloat(memoryParts[0]) || 0
+      memoryUsed = parseFloat(memoryParts[1]) || 0
+      memoryFree = parseFloat(memoryParts[2]) || 0
+      memoryUsage = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0
+    }
     
     // 解析磁盘
     const diskParts = results[2].trim().split(/\s+/)
@@ -1210,13 +1289,13 @@ fi
     let diskUsage = 0
     
     if (diskParts.length >= 3) {
-      // 处理单位转换（G, T, M）
-      const totalStr = diskParts[0]
-      const usedStr = diskParts[1]
+      const totalStr = diskParts[0]  // 总大小
+      const availStr = diskParts[1]  // 可用大小 (不是已用!)
       diskUsage = parseFloat(diskParts[2]) || 0
       
       diskTotal = this.parseStorageSize(totalStr)
-      diskUsed = this.parseStorageSize(usedStr)
+      const diskAvail = this.parseStorageSize(availStr)
+      diskUsed = diskTotal - diskAvail  // 已用 = 总计 - 可用
     }
     
     // 解析网络
@@ -1231,29 +1310,19 @@ fi
     
     if (lastStats) {
       const timeDiff = (now - lastStats.lastTimestamp) / 1000 // 秒
-      // console.log(`[ResourceMonitor] Network stats for ${connectionId}: timeDiff=${timeDiff}s, rx=${rxBytes}, lastRx=${lastStats.lastRxBytes}, tx=${txBytes}, lastTx=${lastStats.lastTxBytes}`)
       
       if (timeDiff > 0) {
         downloadSpeed = (rxBytes - lastStats.lastRxBytes) / timeDiff / 1024 // KB/s
         uploadSpeed = (txBytes - lastStats.lastTxBytes) / timeDiff / 1024 // KB/s
         
-        // console.log(`[ResourceMonitor] Calculated speeds for ${connectionId}: download=${downloadSpeed}KB/s, upload=${uploadSpeed}KB/s`)
-        
         // 过滤掉异常值：如果速度突然变得非常大（可能是计数器重置），则设为0
         if (downloadSpeed < 0 || downloadSpeed > 1000000) {
-          console.log(`[ResourceMonitor] Filtering abnormal download speed: ${downloadSpeed}KB/s`)
           downloadSpeed = 0
         }
         if (uploadSpeed < 0 || uploadSpeed > 1000000) {
-          console.log(`[ResourceMonitor] Filtering abnormal upload speed: ${uploadSpeed}KB/s`)
           uploadSpeed = 0
         }
-      } else {
-        console.log(`[ResourceMonitor] Time difference is zero or negative for ${connectionId}: ${timeDiff}s`)
       }
-    } else {
-      // 首次运行，初始化统计但速度为0
-      console.log(`[ResourceMonitor] First network stats for ${connectionId}: rx=${rxBytes}, tx=${txBytes}`)
     }
     
     // 更新网络统计
@@ -1286,7 +1355,7 @@ fi
         downloadSpeed: Math.max(0, downloadSpeed),
         uploadTotal: txBytes / 1024, // KB
         downloadTotal: rxBytes / 1024, // KB
-        interface: 'eth0'
+        interface: isMac ? 'en0' : 'eth0'
       },
       timestamp
     }
@@ -1317,22 +1386,23 @@ fi
     })
   }
 
-  // 解析存储大小字符串
+  // 解析存储大小字符串 - 支持 Linux (926Gi) 和标准格式 (926G, 1.2T)
   private parseStorageSize(sizeStr: string): number {
     if (!sizeStr) return 0
     
-    const match = sizeStr.match(/^(\d+(?:\.\d+)?)([GMKT])?$/)
+    // 支持 Linux 格式 (926Gi, 1Ti) 和标准格式 (926G, 1.2T, 500M)
+    const match = sizeStr.match(/^(\d+(?:\.\d+)?)([GMKT])?i?$/)
     if (!match) return 0
     
     const value = parseFloat(match[1])
-    const unit = match[2] || ''
+    const unit = (match[2] || '').toUpperCase()
     
     switch (unit) {
       case 'T': return value * 1024 // TB to GB
       case 'G': return value // GB
       case 'M': return value / 1024 // MB to GB
       case 'K': return value / (1024 * 1024) // KB to GB
-      default: return value // 假设是GB
+      default: return value // 无单位或空单位，假设是GB
     }
   }
 }
