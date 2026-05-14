@@ -1185,8 +1185,9 @@ export class ConnectionManager extends EventEmitter {
         "top -l 1 -n 0 | grep 'CPU usage' | awk '{print $3}' | sed 's/%//' 2>/dev/null || echo '0'",
         // 内存信息 - macOS格式: PhysMem: 16G (4096M used) 4G unused
         "vm_stat | head -5 && sysctl -n hw.memsize && top -l 1 -n 0 | grep 'PhysMem' 2>/dev/null || echo '0 0 0'",
-        // 磁盘信息 - macOS df 输出格式: Filesystem Size Used Avail Capacity iused ifree %iused Mounted on
-        "df -h / | tail -1 | awk '{print $2, $4, $5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
+        // 磁盘信息 - macOS df -h 输出: Filesystem Size Used Avail Capacity iused ifree %iused Mounted
+        // $2=Size, $3=Used, $5=Capacity(%)
+        "df -h / | tail -1 | awk '{print \$2, \$3, \$5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
         // 网络信息 - macOS使用netstat，取en0接口的<Link>行(第一行)，提取Ibytes(7)和Obytes(10)
         "netstat -ib | awk '/^en0 / && /<Link/ {print \$7, \$10; exit}' 2>/dev/null || echo '0 0'"
       ]
@@ -1197,8 +1198,8 @@ export class ConnectionManager extends EventEmitter {
         "mpstat 1 1 | grep 'all' | awk '{print 100 - $NF}' 2>/dev/null || top -bn1 | grep '%Cpu(s)' | awk -F '[ ,]+' '{for(i=1;i<=NF;i++) if($i ~ /id/) {print 100 - $(i-1); exit}}' 2>/dev/null || echo '0'",
         // 内存信息
         "free -m | grep 'Mem:' | awk '{print $2, $3, $4}' 2>/dev/null || echo '0 0 0'",
-        // 磁盘信息
-        "df -h / | tail -1 | awk '{print $2, $3, $5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
+        // 磁盘信息 - Linux df -h 输出: Filesystem Size Used Avail Use% Mounted
+        "df -h / | tail -1 | awk '{print \$2, \$3, \$5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
         // 网络信息 - 兼容更多系统和接口
         "(cat /proc/net/dev 2>/dev/null | sed 's/:/ /g' | awk '$1 !~ /^(lo|veth|br|docker)/ && $1 !~ /Inter-|face/ {print $2, $10; exit}') || (netstat -i 2>/dev/null | awk 'NR>2 && $1 !~ /^(lo|Iface|Kernel)/ {print $3, $7; exit}') || echo '0 0'"
       ]
@@ -1282,7 +1283,7 @@ export class ConnectionManager extends EventEmitter {
       memoryUsage = memoryTotal > 0 ? (memoryUsed / memoryTotal) * 100 : 0
     }
     
-    // 解析磁盘
+    // 解析磁盘 - Linux和macOS的df -h输出格式一致: Size Used Avail Use%
     const diskParts = results[2].trim().split(/\s+/)
     let diskTotal = 0
     let diskUsed = 0
@@ -1290,12 +1291,11 @@ export class ConnectionManager extends EventEmitter {
     
     if (diskParts.length >= 3) {
       const totalStr = diskParts[0]  // 总大小
-      const availStr = diskParts[1]  // 可用大小 (不是已用!)
+      const usedStr = diskParts[1]   // 已用大小
       diskUsage = parseFloat(diskParts[2]) || 0
       
       diskTotal = this.parseStorageSize(totalStr)
-      const diskAvail = this.parseStorageSize(availStr)
-      diskUsed = diskTotal - diskAvail  // 已用 = 总计 - 可用
+      diskUsed = this.parseStorageSize(usedStr)
     }
     
     // 解析网络
