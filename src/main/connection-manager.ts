@@ -1200,8 +1200,8 @@ export class ConnectionManager extends EventEmitter {
         "free -m | grep 'Mem:' | awk '{print $2, $3, $4}' 2>/dev/null || echo '0 0 0'",
         // 磁盘信息 - Linux df -h 输出: Filesystem Size Used Avail Use% Mounted
         "df -h / | tail -1 | awk '{print \$2, \$3, \$5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
-        // 网络信息 - 兼容更多系统和接口
-        "(cat /proc/net/dev 2>/dev/null | sed 's/:/ /g' | awk '$1 !~ /^(lo|veth|br|docker)/ && $1 !~ /Inter-|face/ {print $2, $10; exit}') || (netstat -i 2>/dev/null | awk 'NR>2 && $1 !~ /^(lo|Iface|Kernel)/ {print $3, $7; exit}') || echo '0 0'"
+        // 网络信息 - 排除虚拟网络接口，只获取物理网卡
+        "(cat /proc/net/dev 2>/dev/null | sed 's/:/ /g' | awk '$1 !~ /^(lo|veth|br|docker|flannel)/ && $1 !~ /Inter-|face/ {print $2, $10; exit}') || echo '0 0'"
       ]
     }
 
