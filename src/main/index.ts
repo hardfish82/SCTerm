@@ -5,7 +5,6 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { HostManager } from './host-manager'
 import { ConnectionManager } from './connection-manager'
 import { ConfigManager } from './config-manager'
-import { FileType } from '../shared/types'
 
 // GPU优化配置
 function configureGPUOptimizations(): void {
@@ -64,10 +63,8 @@ function applySystemPreferences(configManager: ConfigManager): void {
 function createWindow(): void {
   try {
     // 根据平台选择图标
-    // 使用 app.getAppPath() 获取应用根目录，这样无论在开发还是生产模式都能得到正确的路径
     const appRoot = app.getAppPath();
     
-    // 统一路径处理：使用相对于应用根目录的路径
     let iconPath: string;
     if (process.platform === 'darwin') {
       iconPath = join(appRoot, 'resources/icon.icns');
@@ -75,59 +72,6 @@ function createWindow(): void {
       iconPath = join(appRoot, 'resources/icon.ico');
     } else {
       iconPath = join(appRoot, 'resources/icon.png');
-    }
-    
-    // 调试信息：输出图标路径和文件是否存在
-    console.log(`平台: ${process.platform}`);
-    console.log(`开发模式: ${is.dev}`);
-    console.log(`应用路径(app.getAppPath()): ${appRoot}`);
-    console.log(`图标路径: ${iconPath}`);
-    console.log(`__dirname: ${__dirname}`);
-    
-    // 检查文件是否存在
-    const fs = require('fs');
-    const path = require('path');
-    
-    try {
-      // 首先尝试使用相对路径
-      const exists = fs.existsSync(iconPath);
-      console.log(`图标文件存在(相对路径): ${exists}`);
-      
-      if (!exists) {
-        // 如果相对路径不存在，尝试绝对路径
-        const absolutePath = path.resolve(__dirname, '..', '..', 'resources', 
-          process.platform === 'darwin' ? 'icon.icns' : 
-          process.platform === 'win32' ? 'icon.ico' : 'icon.png');
-        console.log(`尝试绝对路径: ${absolutePath}`);
-        
-        if (fs.existsSync(absolutePath)) {
-          iconPath = absolutePath;
-          console.log(`使用绝对路径图标: ${iconPath}`);
-        } else {
-          console.log(`警告: 图标文件不存在: ${iconPath}`);
-          // 最后尝试使用项目根目录的resources
-          const projectRoot = process.cwd();
-          const projectIconPath = join(projectRoot, 'resources', 
-            process.platform === 'darwin' ? 'icon.icns' : 
-            process.platform === 'win32' ? 'icon.ico' : 'icon.png');
-          
-          if (fs.existsSync(projectIconPath)) {
-            iconPath = projectIconPath;
-            console.log(`使用项目根目录图标: ${iconPath}`);
-          }
-        }
-      }
-      
-      // 输出最终选择的图标信息
-      if (fs.existsSync(iconPath)) {
-        const stats = fs.statSync(iconPath);
-        console.log(`最终图标路径: ${iconPath}`);
-        console.log(`图标文件大小: ${stats.size} 字节`);
-      } else {
-        console.log(`错误: 无法找到任何有效的图标文件`);
-      }
-    } catch (err) {
-      console.log(`检查图标文件时出错: ${err}`);
     }
     
     mainWindow = new BrowserWindow({

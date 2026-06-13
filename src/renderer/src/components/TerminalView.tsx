@@ -509,7 +509,7 @@ function TerminalViewComponent({
   }, [searchVisible])
 
   return (
-    <div className="h-full flex flex-col relative">
+    <div className="h-full flex flex-col relative px-2">
       {/* Terminal Container - Full screen, no status bars */}
       <div ref={terminalRef} className="terminal-container flex-1" />
 

@@ -313,6 +313,52 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
+/** 从终端主题计算全局 UI 配色 */
+export interface ThemeColors {
+  bg: string
+  surface: string
+  header: string
+  border: string
+  text: string
+  muted: string
+  subtle: string
+  accent: string
+  danger: string
+  success: string
+  warning: string
+  inputBg: string
+  hoverBg: string
+  sidebarBg: string
+}
+
+export function getThemeColors(theme: TerminalTheme): ThemeColors {
+  const bg = theme.background
+  const fg = theme.foreground
+  const muted = theme.brightBlack || '#666666'
+  const border = withAlpha(muted, 0.35)
+  const surface = withAlpha(theme.black || '#000000', 0.25)
+  const header = withAlpha(theme.black || '#000000', 0.35)
+  const sidebarBg = withAlpha(theme.black || '#000000', 0.18)
+  const inputBg = theme.black || '#1e1e1e'
+  const hoverBg = theme.selection || withAlpha('#ffffff', 0.08)
+  return {
+    bg,
+    surface,
+    header,
+    border,
+    text: fg,
+    muted,
+    subtle: withAlpha(muted, 0.6),
+    accent: theme.blue || '#2472c8',
+    danger: theme.red || '#cd3131',
+    success: theme.green || '#0dbc79',
+    warning: theme.yellow || '#e5e510',
+    inputBg,
+    hoverBg,
+    sidebarBg
+  }
+}
+
 export function mixColors(colorA: string, colorB: string, weight: number): string {
   const [r1, g1, b1] = hexToRgb(colorA)
   const [r2, g2, b2] = hexToRgb(colorB)

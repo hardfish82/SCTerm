@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { ThemeColors } from '../../../shared/terminal-themes'
 
 // 定义类型
 type FileType = 'file' | 'directory' | 'symlink'
@@ -18,14 +19,16 @@ const getElectronAPI = () => {
 
 interface FileManagerProps {
   connectionId: string | null
+  themeColors: ThemeColors
   onClose?: () => void
   currentPath?: string
   onPathChange?: (path: string) => void
 }
 
 export const FileManager: React.FC<FileManagerProps> = ({ 
-  connectionId, 
-  onClose,
+  connectionId,
+  themeColors: tc,
+  onClose, 
   currentPath: externalCurrentPath,
   onPathChange 
 }) => {
@@ -431,21 +434,23 @@ export const FileManager: React.FC<FileManagerProps> = ({
       <nav className="flex items-center space-x-2 text-sm">
           <button
             onClick={() => navigateTo(-1)}
-            className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-700 dark:text-gray-300 relative group"
+            className="p-1 rounded relative group"
+            style={{ color: tc.text }}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               返回根目录
             </span>
           </button>
         {parts.map((part, index) => (
           <React.Fragment key={index}>
-            <span className="text-gray-400 dark:text-gray-500">/</span>
+            <span style={{ color: tc.muted }}>/</span>
             <button
               onClick={() => navigateTo(index)}
-              className="px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded text-gray-700 dark:text-gray-300"
+              className="px-2 py-1 rounded"
+              style={{ color: tc.text }}
             >
               {part}
             </button>
@@ -468,10 +473,10 @@ export const FileManager: React.FC<FileManagerProps> = ({
     return (
       <div className="h-full flex items-center justify-center">
         <div className="text-center">
-          <svg className="w-12 h-12 mx-auto text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-12 h-12 mx-auto" style={{ color: tc.subtle }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <p className="mt-2 text-gray-600 dark:text-gray-400">请先建立连接</p>
+          <p className="mt-2" style={{ color: tc.muted }}>请先建立连接</p>
         </div>
       </div>
     )
@@ -480,83 +485,90 @@ export const FileManager: React.FC<FileManagerProps> = ({
   return (
     <div className="h-full flex flex-col">
       {/* 工具栏 */}
-      <div className="flex items-center justify-between p-3 border-b dark:border-gray-700">
+      <div className="flex items-center justify-between p-3 border-b" style={{ borderColor: tc.border }}>
         <div className="flex-1">
           {renderBreadcrumbs()}
         </div>
         <div className="flex items-center space-x-1">
           <button
             onClick={navigateUp}
-            className="p-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300 relative group"
+            className="p-2 rounded relative group"
+            style={{ backgroundColor: tc.surface, color: tc.text }}
             disabled={currentPathRef.current === '/' || currentPathRef.current === ''}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               上级目录
             </span>
           </button>
           <button
             onClick={refreshDirectory}
-            className="p-2 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 rounded text-gray-700 dark:text-gray-300 relative group"
+            className="p-2 rounded relative group"
+            style={{ backgroundColor: tc.surface, color: tc.text }}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               刷新
             </span>
           </button>
           <button
             onClick={handleFileUploadClick}
-            className="p-2 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded relative group"
+            className="p-2 text-white rounded relative group"
+            style={{ backgroundColor: tc.accent }}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               上传文件
             </span>
           </button>
           <button
             onClick={handleDownload}
-            className="p-2 bg-green-500 hover:bg-green-600 dark:bg-green-600 dark:hover:bg-green-700 text-white rounded relative group"
+            className={`p-2 text-white rounded relative group`}
+            style={{ backgroundColor: tc.success }}
             disabled={selectedFiles.size === 0}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               下载文件
             </span>
           </button>
           <button
             onClick={() => setShowNewFolderDialog(true)}
-            className="p-2 bg-yellow-500 hover:bg-yellow-600 dark:bg-yellow-600 dark:hover:bg-yellow-700 text-white rounded relative group"
+            className="p-2 text-white rounded relative group"
+            style={{ backgroundColor: tc.warning }}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               新建文件夹
             </span>
           </button>
           <button
             onClick={handleDelete}
-            className="p-2 bg-red-500 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white rounded relative group"
+            className="p-2 text-white rounded relative group"
+            style={{ backgroundColor: tc.danger }}
             disabled={selectedFiles.size === 0}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               删除文件
             </span>
           </button>
           <button
             onClick={() => setShowHiddenFiles(!showHiddenFiles)}
-            className={`p-2 ${showHiddenFiles ? 'bg-purple-600 hover:bg-purple-700 dark:bg-purple-700 dark:hover:bg-purple-800' : 'bg-gray-500 hover:bg-gray-600 dark:bg-gray-600 dark:hover:bg-gray-700'} text-white rounded relative group`}
+            className="p-2 text-white rounded relative group"
+            style={{ backgroundColor: showHiddenFiles ? 'rgba(147,51,234,0.8)' : tc.muted }}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {showHiddenFiles ? (
@@ -574,7 +586,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
                 </>
               )}
             </svg>
-            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs bg-gray-800 dark:bg-gray-700 text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50">
+            <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
               {showHiddenFiles ? '隐藏隐藏文件' : '显示隐藏文件'}
             </span>
           </button>
@@ -597,7 +609,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
 
       {/* 错误显示 */}
       {error && (
-        <div className="p-3 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-b border-red-100 dark:border-red-800">
+        <div className="p-3 border-b" style={{ backgroundColor: `${tc.danger}18`, color: tc.danger, borderColor: `${tc.danger}40` }}>
           <div className="flex items-center">
             <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
@@ -608,25 +620,25 @@ export const FileManager: React.FC<FileManagerProps> = ({
       )}
 
       {/* 文件列表 */}
-      <div className="flex-1 overflow-auto dark:bg-gray-900">
+      <div className="flex-1 overflow-auto">
         {loading ? (
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 dark:border-blue-400 mx-auto"></div>
-              <p className="mt-2 text-gray-600 dark:text-gray-400">加载中...</p>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 mx-auto" style={{ borderColor: tc.accent }}></div>
+              <p className="mt-2" style={{ color: tc.muted }}>加载中...</p>
             </div>
           </div>
         ) : filteredFiles.length === 0 ? (
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
-              <svg className="w-12 h-12 mx-auto text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-12 h-12 mx-auto" style={{ color: tc.subtle }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              <p className="mt-2 text-gray-600 dark:text-gray-400">
+              <p className="mt-2" style={{ color: tc.muted }}>
                 {files.length === 0 ? '文件夹为空' : showHiddenFiles ? '没有文件' : '没有可见文件'}
               </p>
               {!showHiddenFiles && files.length > 0 && (
-                <p className="text-sm text-gray-500 dark:text-gray-500 mt-1">
+                <p className="text-sm mt-1" style={{ color: tc.subtle }}>
                   有 {files.length - filteredFiles.length} 个隐藏文件
                 </p>
               )}
@@ -635,20 +647,24 @@ export const FileManager: React.FC<FileManagerProps> = ({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-full">
-                <thead className="bg-gray-50 dark:bg-gray-800">
+                <thead style={{ backgroundColor: tc.surface }}>
                   <tr>
-                    <th className="w-8 px-2 py-2 text-left text-gray-700 dark:text-gray-300"></th>
-                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 min-w-40">名称</th>
-                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-20">大小</th>
-                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-32">修改时间</th>
-                    <th className="px-2 py-2 text-left text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-24">权限</th>
+                    <th className="w-8 px-2 py-2 text-left" style={{ color: tc.text }}></th>
+                    <th className="px-2 py-2 text-left min-w-40" style={{ color: tc.text }}>名称</th>
+                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-20" style={{ color: tc.text }}>大小</th>
+                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-32" style={{ color: tc.text }}>修改时间</th>
+                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-24" style={{ color: tc.text }}>权限</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredFiles.map((file) => (
                     <tr 
                       key={file.name} 
-                      className={`border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 ${selectedFiles.has(file.name) ? 'bg-blue-50 dark:bg-blue-900/30' : ''}`}
+                      className="border-t"
+                      style={{
+                        borderColor: tc.border,
+                        backgroundColor: selectedFiles.has(file.name) ? `${tc.accent}18` : 'transparent'
+                      }}
                       onClick={() => handleFileSelect(file.name)}
                       onDoubleClick={() => navigateToDirectory(file.name, file.type === 'directory')}
                     >
@@ -666,24 +682,25 @@ export const FileManager: React.FC<FileManagerProps> = ({
                           {getFileIcon(file.type)}
                           <div className="ml-2 min-w-0 flex-1">
                             <span 
-                              className="text-gray-900 dark:text-gray-100 truncate block relative group"
+                              className="truncate block relative group"
+                              style={{ color: tc.text }}
                             >
                               {file.name}
-                              <span className="absolute -top-8 left-0 px-2 py-1 bg-gray-800 dark:bg-gray-700 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50 pointer-events-none">
+                              <span className="absolute -top-8 left-0 px-2 py-1 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50 pointer-events-none" style={{ backgroundColor: tc.header }}>
                                 {file.name}
                               </span>
                             </span>
                           </div>
-                          {file.type === 'directory' && <span className="ml-1 text-gray-500 dark:text-gray-400 flex-shrink-0">/</span>}
+                          {file.type === 'directory' && <span className="ml-1 flex-shrink-0" style={{ color: tc.subtle }}>/</span>}
                         </div>
                       </td>
-                      <td className="px-2 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-20">
+                      <td className="px-2 py-2 whitespace-nowrap min-w-20" style={{ color: tc.text }}>
                         {file.type === 'directory' ? '-' : formatFileSize(file.size)}
                       </td>
-                      <td className="px-2 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-32">
+                      <td className="px-2 py-2 whitespace-nowrap min-w-32" style={{ color: tc.text }}>
                         {formatDate(file.modifiedTime)}
                       </td>
-                      <td className="px-2 py-2 font-mono text-gray-700 dark:text-gray-300 whitespace-nowrap min-w-24">
+                      <td className="px-2 py-2 font-mono whitespace-nowrap min-w-24" style={{ color: tc.text }}>
                         {file.permissions}
                       </td>
                     </tr>
@@ -695,10 +712,10 @@ export const FileManager: React.FC<FileManagerProps> = ({
       </div>
 
       {/* 状态栏 */}
-      <div className="p-3 border-t dark:border-gray-700 text-sm text-gray-600 dark:text-gray-400">
+      <div className="p-3 border-t text-sm" style={{ borderColor: tc.border, color: tc.muted }}>
         {filteredFiles.length} 个项目
         {!showHiddenFiles && files.length > filteredFiles.length && (
-          <span className="text-gray-500 dark:text-gray-500 ml-1">（共 {files.length} 个，{files.length - filteredFiles.length} 个隐藏）</span>
+          <span className="ml-1" style={{ color: tc.subtle }}>（共 {files.length} 个，{files.length - filteredFiles.length} 个隐藏）</span>
         )}
         ，已选中 {selectedFiles.size} 个
       </div>

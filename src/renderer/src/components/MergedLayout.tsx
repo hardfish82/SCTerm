@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react'
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import { HostManager } from './HostManager'
 import { TerminalView } from './TerminalView'
 import { SettingsPanel } from './SettingsPanel'
@@ -10,6 +10,7 @@ import {
   TerminalConfig,
   AppConfig
 } from '../../../shared/types'
+import { getThemeColors, ThemeColors, withAlpha } from '../../../shared/terminal-themes'
 
 interface MergedLayoutProps {
   hosts: HostConfig[]
@@ -359,26 +360,33 @@ function MergedLayoutComponent({
     onPreviousTerminalTab
   ])
 
+  // 从终端主题计算全局 UI 配色
+  const tc: ThemeColors = useMemo(() => {
+    const theme = terminalConfig?.theme
+    if (!theme) return getThemeColors({ name:'Default',foreground:'#fff',background:'#1e1e1e',cursor:'#fff',selection:'#264f78',black:'#000',red:'#cd3131',green:'#0dbc79',yellow:'#e5e510',blue:'#2472c8',magenta:'#bc3fbc',cyan:'#11a8cd',white:'#e5e5e5',brightBlack:'#666',brightRed:'#f14c4c',brightGreen:'#23d18b',brightYellow:'#f5f543',brightBlue:'#3b8eea',brightMagenta:'#d670d6',brightCyan:'#29b8db',brightWhite:'#fff' })
+    return getThemeColors(theme)
+  }, [terminalConfig?.theme])
+
   if (isLoading) {
     return (
-      <div className="h-screen flex items-center justify-center bg-gray-900">
+      <div className="h-screen flex items-center justify-center" style={{ backgroundColor: tc.bg, color: tc.text }}>
         <div className="text-center">
           <img 
             src="./logo.png" 
             alt="SCTerm Logo" 
             className="w-16 h-16 rounded-lg mx-auto mb-4"
           />
-          <h1 className="text-2xl font-bold text-white mb-2">SCTerm</h1>
-          <p className="text-gray-400">加载中...</p>
+          <h1 className="text-2xl font-bold mb-2" style={{ color: tc.text }}>SCTerm</h1>
+          <p style={{ color: tc.muted }}>加载中...</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="h-screen flex flex-col bg-gray-900">
+    <div className="h-screen flex flex-col" style={{ backgroundColor: tc.bg, color: tc.text }}>
       {/* Header */}
-      <header className="bg-gray-800 border-b border-gray-700 px-4 py-2">
+      <header className="border-b px-4 py-2" style={{ backgroundColor: tc.header, borderColor: tc.border }}>
         <div className="flex items-center justify-between min-h-10">
           <div className="flex items-center space-x-3 flex-shrink-0">
             <img 
@@ -386,7 +394,7 @@ function MergedLayoutComponent({
               alt="SCTerm Logo" 
               className="w-8 h-8 rounded-lg"
             />
-            <h1 className="text-xl font-bold text-white">SCTerm</h1>
+            <h1 className="text-xl font-bold" style={{ color: tc.text }}>SCTerm</h1>
           </div>
 
           {/* 终端标签页导航 */}
@@ -396,22 +404,23 @@ function MergedLayoutComponent({
                 {terminalTabs.map((tab) => (
                   <div
                     key={tab.id}
-                    className={`flex items-center px-3 py-2 rounded-t-lg border-t border-x border-gray-700 transition-colors flex-shrink-0 ${
-                      activeTerminalTab === tab.id
-                        ? 'bg-gray-900 border-b-0'
-                        : 'bg-gray-800 hover:bg-gray-700 cursor-pointer'
-                    }`}
+                    className="flex items-center px-3 py-2 rounded-t-lg border-t border-x transition-colors flex-shrink-0"
                     style={{
                       maxWidth: '180px',
                       minWidth: '100px',
-                      flex: '0 0 auto'
+                      flex: '0 0 auto',
+                      backgroundColor: activeTerminalTab === tab.id ? tc.bg : tc.surface,
+                      borderColor: tc.border,
+                      borderBottomColor: activeTerminalTab === tab.id ? tc.bg : tc.border,
+                      cursor: activeTerminalTab === tab.id ? 'default' : 'pointer'
                     }}
                     onClick={() => onSwitchTerminalTab(tab.id)}
                   >
                     {/* 合并连接状态灯和重连按钮 */}
                     {(tab.status === 'disconnected' || tab.status === 'error') ? (
                       <button
-                        className="w-4 h-4 flex items-center justify-center rounded-full mr-2 flex-shrink-0 bg-red-500 hover:bg-blue-500 transition-colors"
+                        className="w-4 h-4 flex items-center justify-center rounded-full mr-2 flex-shrink-0 transition-colors"
+                        style={{ backgroundColor: tc.danger }}
                         onClick={(e) => {
                           e.stopPropagation()
                           onReconnectTerminalTab(tab.id)
@@ -422,20 +431,21 @@ function MergedLayoutComponent({
                       </button>
                     ) : (
                       <div
-                        className={`w-2 h-2 rounded-full mr-2 flex-shrink-0 ${
-                          tab.status === 'connected'
-                            ? 'bg-green-500'
-                            : tab.status === 'connecting'
-                              ? 'bg-yellow-500'
-                              : 'bg-gray-500'
-                        }`}
+                        className="w-2 h-2 rounded-full mr-2 flex-shrink-0"
+                        style={{
+                          backgroundColor:
+                            tab.status === 'connected' ? tc.success :
+                            tab.status === 'connecting' ? tc.warning :
+                            tc.muted
+                        }}
                       />
                     )}
-                    <span className="text-xs text-gray-300 whitespace-nowrap overflow-hidden text-ellipsis flex-1 min-w-0">
+                    <span className="text-xs whitespace-nowrap overflow-hidden text-ellipsis flex-1 min-w-0" style={{ color: tc.text }}>
                       {tab.title}
                     </span>
                     <button
-                      className="text-gray-400 hover:text-red-400 flex-shrink-0 text-xs"
+                      className="flex-shrink-0 text-xs hover:opacity-80"
+                      style={{ color: tc.muted }}
                       onClick={(e) => {
                         e.stopPropagation()
                         onCloseTerminalTab(tab.id)
@@ -448,41 +458,39 @@ function MergedLayoutComponent({
                 ))}
               </div>
               {/* 滚动阴影指示器 */}
-              <div className="absolute right-0 top-0 bottom-0 w-4 bg-gradient-to-l from-gray-800 to-transparent pointer-events-none"></div>
+              <div className="absolute right-0 top-0 bottom-0 w-4 pointer-events-none" style={{ background: `linear-gradient(to left, ${tc.header}, transparent)` }}></div>
             </div>
           )}
 
             <nav className="flex space-x-2 flex-shrink-0">
             <button
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors text-sm ${
-                isHostManagerOpen
-                  ? 'bg-primary-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
-              }`}
+              className="px-3 py-1.5 rounded-lg font-medium transition-colors text-sm"
+              style={{
+                backgroundColor: isHostManagerOpen ? tc.accent : 'transparent',
+                color: isHostManagerOpen ? '#fff' : tc.muted
+              }}
               onClick={() => setIsHostManagerOpen(!isHostManagerOpen)}
             >
               主机管理
             </button>
             <button
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors text-sm ${
-                isSettingsOpen
-                  ? 'bg-primary-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
-              }`}
+              className="px-3 py-1.5 rounded-lg font-medium transition-colors text-sm"
+              style={{
+                backgroundColor: isSettingsOpen ? tc.accent : 'transparent',
+                color: isSettingsOpen ? '#fff' : tc.muted
+              }}
               onClick={() => setIsSettingsOpen(!isSettingsOpen)}
             >
               设置
             </button>
             <button
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors text-sm ${
-                isFileManagerOpen
-                  ? 'bg-primary-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
-              }`}
+              className="px-3 py-1.5 rounded-lg font-medium transition-colors text-sm"
+              style={{
+                backgroundColor: isFileManagerOpen ? tc.accent : 'transparent',
+                color: isFileManagerOpen ? '#fff' : tc.muted,
+                opacity: getActiveConnection() ? 1 : 0.4
+              }}
               onClick={() => {
-                console.log('文件管理按钮被点击')
-                console.log('当前isFileManagerOpen:', isFileManagerOpen)
-                console.log('当前连接状态:', getActiveConnection())
                 setIsFileManagerOpen(!isFileManagerOpen)
               }}
               disabled={!getActiveConnection()}
@@ -514,11 +522,6 @@ function MergedLayoutComponent({
                       shortcutAction={shortcutAction}
                       onShortcutActionConsumed={() => setShortcutAction(null)}
                       onCurrentPathChange={(path) => {
-                        console.log('[MergedLayout] TerminalView onCurrentPathChange callback called:', {
-                          connectionId: tab.connectionId,
-                          path
-                        })
-                        // 使用新的handlePathChange函数来处理路径更新
                         handlePathChange(tab.connectionId, path)
                       }}
                     />
@@ -529,13 +532,14 @@ function MergedLayoutComponent({
 
           {/* 无活动终端时的显示 */}
           {terminalTabs.length === 0 && (
-            <div className="h-full flex items-center justify-center text-gray-500">
+            <div className="h-full flex items-center justify-center" style={{ color: tc.subtle }}>
               <div className="text-center">
                 <div className="text-4xl mb-4">🔌</div>
-                <h3 className="text-xl font-medium mb-2">无活动终端</h3>
-                <p className="text-gray-400">点击"主机管理"按钮连接一个主机</p>
+                <h3 className="text-xl font-medium mb-2" style={{ color: tc.text }}>无活动终端</h3>
+                <p style={{ color: tc.muted }}>点击"主机管理"按钮连接一个主机</p>
                 <button
-                  className="mt-4 px-4 py-2 bg-primary-600 hover:bg-primary-700 rounded text-white"
+                  className="mt-4 px-4 py-2 rounded text-white hover:opacity-90"
+                  style={{ backgroundColor: tc.accent }}
                   onClick={() => setIsHostManagerOpen(true)}
                 >
                   打开主机管理
@@ -547,18 +551,19 @@ function MergedLayoutComponent({
 
         {/* 右侧主机管理侧边栏弹窗 */}
         {isHostManagerOpen && (
-          <div className="flex" style={{ width: `${hostManagerWidth}px` }}>
+          <div className="flex" style={{ width: `${hostManagerWidth}px`, borderLeft: `1px solid ${tc.border}` }}>
             {/* 拖拽手柄 */}
             <div
-              className="w-2 cursor-col-resize hover:bg-primary-500 bg-gray-700 transition-colors relative group z-10"
+              className="w-2 cursor-col-resize transition-colors relative group z-10"
+              style={{ backgroundColor: tc.surface }}
               onMouseDown={startHostManagerDrag}
               title="拖动调整宽度"
             >
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-0.5 h-12 bg-gray-500 rounded-full group-hover:bg-primary-400"></div>
+                <div className="w-0.5 h-12 rounded-full group-hover:opacity-100" style={{ backgroundColor: withAlpha(tc.accent, 0.4), opacity: 0.6 }}></div>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto bg-gray-900">
+            <div className="flex-1 overflow-y-auto" style={{ backgroundColor: tc.bg }}>
               <HostManager
                 hosts={hosts}
                 onCreateHost={onCreateHost}
@@ -566,6 +571,7 @@ function MergedLayoutComponent({
                 onDeleteHost={onDeleteHost}
                 onConnect={handleConnectHost}
                 onRefresh={onRefreshHosts}
+                themeColors={tc}
               />
             </div>
           </div>
@@ -573,23 +579,25 @@ function MergedLayoutComponent({
 
         {/* 右侧文件管理器侧边栏弹窗 */}
         {isFileManagerOpen && getActiveConnection() && (
-          <div className="flex" style={{ width: `${fileManagerWidth}px` }}>
+          <div className="flex" style={{ width: `${fileManagerWidth}px`, borderLeft: `1px solid ${tc.border}` }}>
             {/* 拖拽手柄 */}
             <div
-              className="w-2 cursor-col-resize hover:bg-primary-500 bg-gray-700 transition-colors relative group z-10"
+              className="w-2 cursor-col-resize transition-colors relative group z-10"
+              style={{ backgroundColor: tc.surface }}
               onMouseDown={startFileManagerDrag}
               title="拖动调整宽度"
             >
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-0.5 h-12 bg-gray-500 rounded-full group-hover:bg-primary-400"></div>
+                <div className="w-0.5 h-12 rounded-full group-hover:opacity-100" style={{ backgroundColor: withAlpha(tc.accent, 0.4), opacity: 0.6 }}></div>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto bg-gray-900">
+            <div className="flex-1 overflow-y-auto" style={{ backgroundColor: tc.bg }}>
               <FileManager
                 connectionId={getActiveConnection()!.id}
                 onClose={() => setIsFileManagerOpen(false)}
                 currentPath={fileManagerCurrentPath}
                 onPathChange={setFileManagerCurrentPath}
+                themeColors={tc}
               />
             </div>
           </div>
@@ -598,13 +606,13 @@ function MergedLayoutComponent({
 
       {/* 设置面板模态框 */}
       {isSettingsOpen && terminalConfig && appConfig && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-gray-800 rounded-lg w-full max-w-4xl max-h-[90vh] overflow-y-auto m-4">
-            <div className="p-4 border-b border-gray-700">
+        <div className="fixed inset-0 flex items-center justify-center z-50" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+          <div className="rounded-lg w-full max-w-4xl max-h-[90vh] overflow-y-auto m-4" style={{ backgroundColor: tc.header }}>
+            <div className="p-4 border-b" style={{ borderColor: tc.border }}>
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-medium text-white">设置</h3>
+                <h3 className="text-lg font-medium" style={{ color: tc.text }}>设置</h3>
                 <button
-                  className="text-gray-400 hover:text-white"
+                  style={{ color: tc.muted }}
                   onClick={() => setIsSettingsOpen(false)}
                 >
                   ✕
@@ -625,13 +633,8 @@ function MergedLayoutComponent({
       )}
 
       {/* Status Bar */}
-      <footer className="bg-gray-800 border-t border-gray-700 px-6 py-2 text-sm text-gray-400">
+      <footer className="border-t px-6 py-2 text-sm" style={{ backgroundColor: tc.header, borderColor: tc.border, color: tc.muted }}>
         <div className="flex items-center justify-between">
-          {/* <div>
-            {isHostManagerOpen && <span>主机管理</span>}
-            {isSettingsOpen && <span>设置</span>}
-            {!isHostManagerOpen && !isSettingsOpen && <span>终端</span>}
-          </div> */}
           <div className="flex items-center">
             <ResourceMonitor
               metrics={getActiveConnection()?.resourceMetrics}
