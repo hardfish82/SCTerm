@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { ThemeColors } from '../../../shared/terminal-themes'
+import { useLocale } from '../LocaleContext'
 
 // 定义类型
 type FileType = 'file' | 'directory' | 'symlink'
@@ -32,6 +33,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   currentPath: externalCurrentPath,
   onPathChange 
 }) => {
+  const { t } = useLocale()
   const [currentPath, setCurrentPath] = useState<string>('/')
   const [files, setFiles] = useState<FileEntry[]>([])
   const [loading, setLoading] = useState(false)
@@ -225,7 +227,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
     loadDirectory(currentPathRef.current, true) // 刷新时显示SFTP错误
   }
 
-  // 处理文件上传
+  // 处理文件{t.fileManager.upload}
   const handleFileUploadClick = async () => {
     if (!connectionId) return
 
@@ -244,11 +246,11 @@ export const FileManager: React.FC<FileManagerProps> = ({
       const localPath = dialogResult.filePath
       const fileName = localPath.split('/').pop() || 'unknown'
       
-      // 显示上传确认对话框
+      // 显示{t.fileManager.upload}确认对话框
       setUploadFile(new File([], fileName))
       setShowUploadDialog(true)
       
-      // 保存本地文件路径用于后续上传
+      // 保存本地文件路径用于后续{t.fileManager.upload}
       // 这里我们使用ref来存储，因为File对象不能存储路径
       const uploadInfo = {
         localPath,
@@ -271,7 +273,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
       const { localPath, fileName } = uploadInfo
       const remotePath = `${currentPathRef.current}/${fileName}`
       
-      // 执行上传
+      // 执行{t.fileManager.upload}
       const electronAPI = getElectronAPI()
       const result = await electronAPI.uploadFile({ 
         connectionId, 
@@ -283,12 +285,12 @@ export const FileManager: React.FC<FileManagerProps> = ({
         setError(null)
         refreshDirectory()
       } else {
-        setError(`上传失败: ${result.error}`)
+        setError(`{t.fileManager.upload}失败: ${result.error}`)
       }
       
     } catch (err) {
       console.error('Upload error:', err)
-      setError('上传文件失败')
+      setError('{t.fileManager.upload}文件失败')
     } finally {
       setLoading(false)
       setShowUploadDialog(false)
@@ -297,7 +299,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
     }
   }
 
-  // 处理文件下载
+  // 处理文件{t.fileManager.download}
   const handleDownload = async () => {
     if (!connectionId || selectedFiles.size === 0) return
 
@@ -309,9 +311,9 @@ export const FileManager: React.FC<FileManagerProps> = ({
         const file = files.find(f => f.name === fileName)
         if (!file) continue
 
-        // 如果是目录，不能直接下载
+        // 如果是目录，不能直接{t.fileManager.download}
         if (file.type === 'directory') {
-          setError(`无法下载目录: ${fileName}`)
+          setError(`无法{t.fileManager.download}目录: ${fileName}`)
           continue
         }
 
@@ -330,7 +332,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
         
         const localPath = dialogResult.filePath
         
-        // 执行下载
+        // 执行{t.fileManager.download}
         const result = await electronAPI.downloadFile({ 
           connectionId, 
           remotePath, 
@@ -338,7 +340,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
         })
         
         if (!result.success) {
-          setError(`下载文件 ${fileName} 失败: ${result.error}`)
+          setError(`{t.fileManager.download}文件 ${fileName} 失败: ${result.error}`)
           break
         }
       }
@@ -346,7 +348,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
       setError(null)
     } catch (err) {
       console.error('Download error:', err)
-      setError('下载文件失败')
+      setError('{t.fileManager.download}文件失败')
     } finally {
       setLoading(false)
     }
@@ -387,7 +389,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
     }
   }
 
-  // 处理新建文件夹
+  // 处理{t.fileManager.newFolder}
   const handleNewFolder = async () => {
     if (!connectionId || !newFolderName.trim()) return
 
@@ -476,7 +478,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
           <svg className="w-12 h-12 mx-auto" style={{ color: tc.subtle }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          <p className="mt-2" style={{ color: tc.muted }}>请先建立连接</p>
+          <p className="mt-2" style={{ color: tc.muted }}>{t.fileManager.notConnected}</p>
         </div>
       </div>
     )
@@ -500,7 +502,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
             <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
-              上级目录
+              {t.fileManager.parentDir}
             </span>
           </button>
           <button
@@ -512,7 +514,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
             <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
-              刷新
+              {t.fileManager.refresh}
             </span>
           </button>
           <button
@@ -524,7 +526,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
             </svg>
             <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
-              上传文件
+              {t.fileManager.upload}文件
             </span>
           </button>
           <button
@@ -537,7 +539,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
             <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
-              下载文件
+              {t.fileManager.download}文件
             </span>
           </button>
           <button
@@ -549,7 +551,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
             </svg>
             <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
-              新建文件夹
+              {t.fileManager.newFolder}
             </span>
           </button>
           <button
@@ -572,13 +574,13 @@ export const FileManager: React.FC<FileManagerProps> = ({
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {showHiddenFiles ? (
-                // 显示隐藏文件时：完整的眼睛图标
+                // {t.fileManager.showHidden}时：完整的眼睛图标
                 <>
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                 </>
               ) : (
-                // 隐藏隐藏文件时：眼睛图标加虚斜线（从左上到右下）
+                // {t.fileManager.hideHidden}时：眼睛图标加虚斜线（从左上到右下）
                 <>
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
@@ -587,7 +589,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               )}
             </svg>
             <span className="absolute top-full left-1/2 transform -translate-x-1/2 mt-1 px-2 py-1 text-xs text-white rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-50" style={{ backgroundColor: tc.header }}>
-              {showHiddenFiles ? '隐藏隐藏文件' : '显示隐藏文件'}
+              {showHiddenFiles ? '{t.fileManager.hideHidden}' : '{t.fileManager.showHidden}'}
             </span>
           </button>
           {/* {onClose && (
@@ -625,7 +627,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
           <div className="h-full flex items-center justify-center">
             <div className="text-center">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 mx-auto" style={{ borderColor: tc.accent }}></div>
-              <p className="mt-2" style={{ color: tc.muted }}>加载中...</p>
+              <p className="mt-2" style={{ color: tc.muted }}>{t.fileManager.loading}</p>
             </div>
           </div>
         ) : filteredFiles.length === 0 ? (
@@ -635,11 +637,11 @@ export const FileManager: React.FC<FileManagerProps> = ({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
               <p className="mt-2" style={{ color: tc.muted }}>
-                {files.length === 0 ? '文件夹为空' : showHiddenFiles ? '没有文件' : '没有可见文件'}
+                {files.length === 0 ? t.fileManager.empty : showHiddenFiles ? t.fileManager.noVisibleFiles : t.fileManager.noVisibleFiles}
               </p>
               {!showHiddenFiles && files.length > 0 && (
                 <p className="text-sm mt-1" style={{ color: tc.subtle }}>
-                  有 {files.length - filteredFiles.length} 个隐藏文件
+                  {files.length - filteredFiles.length} {t.fileManager.hiddenFiles}
                 </p>
               )}
             </div>
@@ -650,10 +652,10 @@ export const FileManager: React.FC<FileManagerProps> = ({
                 <thead style={{ backgroundColor: tc.surface }}>
                   <tr>
                     <th className="w-8 px-2 py-2 text-left" style={{ color: tc.text }}></th>
-                    <th className="px-2 py-2 text-left min-w-40" style={{ color: tc.text }}>名称</th>
-                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-20" style={{ color: tc.text }}>大小</th>
-                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-32" style={{ color: tc.text }}>修改时间</th>
-                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-24" style={{ color: tc.text }}>权限</th>
+                    <th className="px-2 py-2 text-left min-w-40" style={{ color: tc.text }}>{t.fileManager.table.name}</th>
+                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-20" style={{ color: tc.text }}>{t.fileManager.table.size}</th>
+                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-32" style={{ color: tc.text }}>{t.fileManager.table.modified}</th>
+                    <th className="px-2 py-2 text-left whitespace-nowrap min-w-24" style={{ color: tc.text }}>{t.fileManager.table.permissions}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -713,18 +715,18 @@ export const FileManager: React.FC<FileManagerProps> = ({
 
       {/* 状态栏 */}
       <div className="p-3 border-t text-sm" style={{ borderColor: tc.border, color: tc.muted }}>
-        {filteredFiles.length} 个项目
+        {files.length} {t.fileManager.status.items}
         {!showHiddenFiles && files.length > filteredFiles.length && (
-          <span className="ml-1" style={{ color: tc.subtle }}>（共 {files.length} 个，{files.length - filteredFiles.length} 个隐藏）</span>
+          <span className="ml-1" style={{ color: tc.subtle }}>（{t.fileManager.status.total} {files.length} {t.fileManager.status.items}，{files.length - filteredFiles.length} {t.fileManager.status.hidden}）</span>
         )}
-        ，已选中 {selectedFiles.size} 个
+        ，{t.fileManager.status.selected} {selectedFiles.size} {t.fileManager.status.items}
       </div>
 
-      {/* 新建文件夹对话框 */}
+      {/* {t.fileManager.newFolder}对话框 */}
       {showNewFolderDialog && (
         <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center z-50">
           <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg z-50">
-            <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">新建文件夹</h3>
+            <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">{t.fileManager.newFolder}</h3>
             <input
               type="text"
               value={newFolderName}
@@ -755,11 +757,11 @@ export const FileManager: React.FC<FileManagerProps> = ({
         </div>
       )}
 
-      {/* 文件上传对话框 */}
+      {/* 文件{t.fileManager.upload}对话框 */}
       {showUploadDialog && (
         <div className="fixed inset-0 bg-black bg-opacity-50 dark:bg-opacity-70 flex items-center justify-center z-50">
           <div className="bg-white dark:bg-gray-800 p-6 rounded shadow-lg z-50">
-            <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">上传文件</h3>
+            <h3 className="text-lg font-medium mb-4 text-gray-900 dark:text-gray-100">{t.fileManager.upload}文件</h3>
             <div className="mb-4">
               <p className="mb-2 text-gray-900 dark:text-gray-100">文件: {uploadFile?.name}</p>
               <p className="text-sm text-gray-600 dark:text-gray-400">大小: {uploadFile ? formatFileSize(uploadFile.size) : '0 B'}</p>
@@ -778,7 +780,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
                 onClick={confirmUpload}
                 className="px-4 py-2 bg-blue-500 hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-700 text-white rounded"
               >
-                上传
+                {t.fileManager.upload}
               </button>
             </div>
           </div>

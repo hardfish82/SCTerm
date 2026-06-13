@@ -1,5 +1,6 @@
 import React from 'react'
 import { ResourceMetrics } from '../../../shared/types'
+import { useLocale } from '../LocaleContext'
 
 interface ResourceMonitorProps {
   metrics?: ResourceMetrics
@@ -7,10 +8,12 @@ interface ResourceMonitorProps {
 }
 
 const ResourceMonitor: React.FC<ResourceMonitorProps> = ({ metrics, isLoading = false }) => {
+  const { t } = useLocale()
+  
   if (isLoading) {
     return (
-      <div className="flex items-center space-x-4 text-sm text-gray-400">
-        <div className="animate-pulse">加载资源信息...</div>
+      <div className="flex items-center space-x-4 text-sm">
+        <div className="animate-pulse">{t.resourceMonitor.connecting}</div>
       </div>
     )
   }

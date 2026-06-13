@@ -4,6 +4,7 @@ import { TerminalView } from './TerminalView'
 import { SettingsPanel } from './SettingsPanel'
 import { FileManager } from './FileManager'
 import ResourceMonitor from './ResourceMonitor'
+import { useLocale } from '../LocaleContext'
 import {
   HostConfig,
   ConnectionInstance,
@@ -63,6 +64,7 @@ function MergedLayoutComponent({
   onUpdateTerminalConfig,
   onUpdateAppConfig
 }: MergedLayoutProps): React.ReactElement {
+  const { t } = useLocale()
   const [isHostManagerOpen, setIsHostManagerOpen] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isFileManagerOpen, setIsFileManagerOpen] = useState(false)
@@ -376,8 +378,8 @@ function MergedLayoutComponent({
             alt="SCTerm Logo" 
             className="w-16 h-16 rounded-lg mx-auto mb-4"
           />
-          <h1 className="text-2xl font-bold mb-2" style={{ color: tc.text }}>SCTerm</h1>
-          <p style={{ color: tc.muted }}>加载中...</p>
+          <h1 className="text-2xl font-bold mb-2" style={{ color: tc.text }}>{t.app.title}</h1>
+          <p style={{ color: tc.muted }}>{t.app.loading}</p>
         </div>
       </div>
     )
@@ -428,7 +430,7 @@ function MergedLayoutComponent({
                           e.stopPropagation()
                           onReconnectTerminalTab(tab.id)
                         }}
-                        title="重新连接"
+                        title={t.tab.reconnect}
                       >
                         <span className="text-xs text-white">↻</span>
                       </button>
@@ -454,7 +456,7 @@ function MergedLayoutComponent({
                         e.stopPropagation()
                         onCloseTerminalTab(tab.id)
                       }}
-                      title="关闭标签页"
+                      title={t.tab.closeTab}
                     >
                       ✕
                     </button>
@@ -475,7 +477,7 @@ function MergedLayoutComponent({
               }}
               onClick={() => setIsHostManagerOpen(!isHostManagerOpen)}
             >
-              主机管理
+              {t.nav.hostManager}
             </button>
             <button
               className="px-3 py-1.5 rounded-lg font-medium transition-colors text-sm"
@@ -485,7 +487,7 @@ function MergedLayoutComponent({
               }}
               onClick={() => setIsSettingsOpen(!isSettingsOpen)}
             >
-              设置
+              {t.nav.settings}
             </button>
             <button
               className="px-3 py-1.5 rounded-lg font-medium transition-colors text-sm"
@@ -499,7 +501,7 @@ function MergedLayoutComponent({
               }}
               disabled={!getActiveConnection()}
             >
-              文件管理
+              {t.nav.fileManager}
             </button>
           </nav>
         </div>
@@ -539,14 +541,14 @@ function MergedLayoutComponent({
             <div className="h-full flex items-center justify-center" style={{ color: tc.subtle }}>
               <div className="text-center">
                 <div className="text-4xl mb-4">🔌</div>
-                <h3 className="text-xl font-medium mb-2" style={{ color: tc.text }}>无活动终端</h3>
-                <p style={{ color: tc.muted }}>点击"主机管理"按钮连接一个主机</p>
+                <h3 className="text-xl font-medium mb-2" style={{ color: tc.text }}>{t.app.noTerminal}</h3>
+                <p style={{ color: tc.muted }}>{t.app.noTerminalHint}</p>
                 <button
                   className="mt-4 px-4 py-2 rounded text-white hover:opacity-90"
                   style={{ backgroundColor: tc.accent }}
                   onClick={() => setIsHostManagerOpen(true)}
                 >
-                  打开主机管理
+                  {t.app.openHostManager}
                 </button>
               </div>
             </div>
@@ -614,7 +616,7 @@ function MergedLayoutComponent({
           <div className="rounded-lg w-full max-w-4xl max-h-[90vh] overflow-y-auto m-4" style={{ backgroundColor: tc.header }}>
             <div className="p-4 border-b" style={{ borderColor: tc.border }}>
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-medium" style={{ color: tc.text }}>设置</h3>
+                <h3 className="text-lg font-medium" style={{ color: tc.text }}>{t.settings.title}</h3>
                 <button
                   style={{ color: tc.muted }}
                   onClick={() => setIsSettingsOpen(false)}

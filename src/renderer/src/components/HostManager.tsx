@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { HostConfig } from '../../../shared/types'
 import { ThemeColors } from '../../../shared/terminal-themes'
+import { useLocale } from '../LocaleContext'
 
 interface HostManagerProps {
   hosts: HostConfig[]
@@ -21,6 +22,7 @@ function HostManagerComponent({
   onConnect, 
   onRefresh 
 }: HostManagerProps): React.ReactElement {
+  const { t } = useLocale()
   const [showForm, setShowForm] = useState(false)
   const [editingHost, setEditingHost] = useState<HostConfig | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -127,13 +129,13 @@ function HostManagerComponent({
       {/* 侧边栏头部 */}
       <div className="p-4 border-b" style={{ borderColor: tc.border }}>
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold" style={{ color: tc.text }}>主机列表</h2>
+          <h2 className="text-lg font-bold" style={{ color: tc.text }}>{t.hostManager.title}</h2>
           <div className="flex items-center space-x-2">
             <button
               className="p-2 rounded"
               style={{ color: tc.muted }}
               onClick={onRefresh}
-              title="刷新"
+              title={t.hostManager.refresh}
             >
               ↻
             </button>
@@ -155,7 +157,7 @@ function HostManagerComponent({
                 })
                 setShowForm(true)
               }}
-              title="添加主机"
+              title={t.hostManager.addHost}
             >
               +
             </button>
@@ -166,7 +168,7 @@ function HostManagerComponent({
         <div className="mb-2">
           <input
             type="text"
-            placeholder="搜索主机..."
+            placeholder={t.hostManager.search}
             className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none"
             style={{
               backgroundColor: tc.inputBg,
@@ -186,7 +188,7 @@ function HostManagerComponent({
             <div className="p-4 border-b" style={{ borderColor: tc.border }}>
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-medium" style={{ color: tc.text }}>
-                  {editingHost ? '编辑主机' : '添加主机'}
+                  {editingHost ? t.hostManager.editHost : t.hostManager.addHost}
                 </h3>
                 <button
                   style={{ color: tc.muted }}
@@ -201,13 +203,13 @@ function HostManagerComponent({
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                    主机名称 *
+                    {t.hostManager.form.name} *
                   </label>
                   <input
                     type="text"
                     className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none"
                     style={{ backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }}
-                    placeholder="e.g., Production Server"
+                    placeholder={t.hostManager.form.namePlaceholder}
                     value={formData.name}
                     onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
                   />
@@ -215,13 +217,13 @@ function HostManagerComponent({
                 
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                    主机地址 *
+                    {t.hostManager.form.host} *
                   </label>
                   <input
                     type="text"
                     className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none"
                     style={{ backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }}
-                    placeholder="e.g., 192.168.1.100 or example.com"
+                    placeholder={t.hostManager.form.hostPlaceholder}
                     value={formData.host}
                     onChange={(e) => setFormData(prev => ({ ...prev, host: e.target.value }))}
                   />
@@ -230,7 +232,7 @@ function HostManagerComponent({
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                      端口
+                      {t.hostManager.form.port}
                     </label>
                     <input
                       type="number"
@@ -243,13 +245,13 @@ function HostManagerComponent({
                   
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                      用户名 *
+                      {t.hostManager.form.username} *
                     </label>
                     <input
                       type="text"
                       className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none"
                       style={{ backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }}
-                      placeholder="e.g., root"
+                      placeholder={t.hostManager.form.usernamePlaceholder}
                       value={formData.username}
                       onChange={(e) => setFormData(prev => ({ ...prev, username: e.target.value }))}
                     />
@@ -258,13 +260,13 @@ function HostManagerComponent({
                 
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                    密码
+                    {t.hostManager.form.password}
                   </label>
                   <input
                     type="password"
                     className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none"
                     style={{ backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }}
-                    placeholder="留空使用密钥认证"
+                    placeholder={t.hostManager.form.passwordPlaceholder}
                     value={formData.password}
                     onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
                   />
@@ -272,13 +274,13 @@ function HostManagerComponent({
                 
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                    分组
+                    {t.hostManager.form.group}
                   </label>
                   <input
                     type="text"
                     className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none"
                     style={{ backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }}
-                    placeholder="e.g., Production, Development"
+                    placeholder={t.hostManager.form.groupPlaceholder}
                     value={formData.group}
                     onChange={(e) => setFormData(prev => ({ ...prev, group: e.target.value }))}
                   />
@@ -287,7 +289,7 @@ function HostManagerComponent({
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-sm font-medium" style={{ color: tc.text }}>
-                      标签
+                      {t.hostManager.form.tags}
                     </label>
                     <button
                       type="button"
@@ -295,7 +297,7 @@ function HostManagerComponent({
                       style={{ color: tc.accent }}
                       onClick={handleAddTag}
                     >
-                      添加标签
+                      {t.hostManager.form.addTag}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -317,19 +319,19 @@ function HostManagerComponent({
                       </span>
                     ))}
                     {formData.tags.length === 0 && (
-                      <span className="text-sm" style={{ color: tc.subtle }}>暂无标签</span>
+                      <span className="text-sm" style={{ color: tc.subtle }}>{t.hostManager.form.noTags}</span>
                     )}
                   </div>
                 </div>
                 
                 <div>
                   <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                    私钥 (可选)
+                    {t.hostManager.form.privateKey}
                   </label>
                   <textarea
                     className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none h-24 font-mono"
                     style={{ backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }}
-                    placeholder="粘贴私钥内容..."
+                    placeholder={t.hostManager.form.privateKeyPlaceholder}
                     value={formData.privateKey}
                     onChange={(e) => setFormData(prev => ({ ...prev, privateKey: e.target.value }))}
                   />
@@ -338,13 +340,13 @@ function HostManagerComponent({
                 {formData.privateKey && (
                   <div>
                     <label className="block text-sm font-medium mb-1" style={{ color: tc.text }}>
-                      私钥密码 (可选)
+                      {t.hostManager.form.passphrase}
                     </label>
                     <input
                       type="password"
                       className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none"
                       style={{ backgroundColor: tc.inputBg, borderColor: tc.border, color: tc.text }}
-                      placeholder="私钥密码"
+                      placeholder={t.hostManager.form.passphrasePlaceholder}
                       value={formData.passphrase}
                       onChange={(e) => setFormData(prev => ({ ...prev, passphrase: e.target.value }))}
                     />
@@ -358,7 +360,7 @@ function HostManagerComponent({
                   style={{ backgroundColor: tc.surface, color: tc.text }}
                   onClick={resetForm}
                 >
-                  取消
+                  {t.hostManager.cancel}
                 </button>
                 <button
                   className="px-4 py-2 text-sm rounded text-white disabled:opacity-50"
@@ -366,7 +368,7 @@ function HostManagerComponent({
                   onClick={handleSaveHost}
                   disabled={!formData.name || !formData.host || !formData.username}
                 >
-                  {editingHost ? '保存' : '添加'}
+                  {editingHost ? t.hostManager.save : t.hostManager.add}
                 </button>
               </div>
             </div>
@@ -399,7 +401,7 @@ function HostManagerComponent({
                     e.stopPropagation()
                     handleEditHost(host)
                   }}
-                  title="编辑"
+                  title={t.hostManager.edit}
                 >
                   ✏️
                 </button>
@@ -410,7 +412,7 @@ function HostManagerComponent({
                     e.stopPropagation()
                     setShowDeleteConfirm(host.id)
                   }}
-                  title="删除"
+                  title={t.hostManager.delete}
                 >
                   🗑️
                 </button>
@@ -419,12 +421,12 @@ function HostManagerComponent({
             
             <div className="mb-2">
               <p className="text-xs" style={{ color: tc.text }}>
-                <span style={{ color: tc.subtle }}>用户: </span>
+                <span style={{ color: tc.subtle }}>{t.hostManager.user}: </span>
                 {host.username}
               </p>
               <p className="text-xs" style={{ color: tc.text }}>
-                <span style={{ color: tc.subtle }}>认证: </span>
-                {host.password ? '密码' : host.privateKey ? '密钥' : '无'}
+                <span style={{ color: tc.subtle }}>{t.hostManager.auth}: </span>
+                {host.password ? t.hostManager.authType.password : host.privateKey ? t.hostManager.authType.key : t.hostManager.authType.none}
               </p>
             </div>
             
@@ -444,9 +446,9 @@ function HostManagerComponent({
         {filteredHosts.length === 0 && (
           <div className="p-8 text-center">
             <div className="text-3xl mb-3">📁</div>
-            <h3 className="text-sm font-medium mb-1" style={{ color: tc.text }}>未找到主机</h3>
+            <h3 className="text-sm font-medium mb-1" style={{ color: tc.text }}>{t.hostManager.noHosts}</h3>
             <p className="text-xs" style={{ color: tc.subtle }}>
-              {searchQuery ? '没有匹配的搜索结果' : '点击 + 添加第一个主机'}
+              {searchQuery ? t.hostManager.noHostsSearch : t.hostManager.noHostsEmpty}
             </p>
           </div>
         )}
@@ -456,22 +458,22 @@ function HostManagerComponent({
       {showDeleteConfirm && (
         <div className="fixed inset-0 flex items-center justify-center z-50" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
           <div className="rounded-lg p-6 max-w-md m-4" style={{ backgroundColor: tc.header }}>
-            <h3 className="text-lg font-medium mb-4" style={{ color: tc.text }}>确认删除</h3>
-            <p className="mb-6" style={{ color: tc.text }}>确定要删除此主机配置吗？此操作不可恢复。</p>
+            <h3 className="text-lg font-medium mb-4" style={{ color: tc.text }}>{t.hostManager.confirmDelete}</h3>
+            <p className="mb-6" style={{ color: tc.text }}>{t.hostManager.confirmDeleteMsg}</p>
             <div className="flex justify-end space-x-3">
               <button
                 className="px-4 py-2 text-sm rounded"
                 style={{ backgroundColor: tc.surface, color: tc.text }}
                 onClick={() => setShowDeleteConfirm(null)}
               >
-                取消
+                {t.hostManager.cancel}
               </button>
               <button
                 className="px-4 py-2 text-sm rounded text-white"
                 style={{ backgroundColor: tc.danger }}
                 onClick={() => handleDeleteHost(showDeleteConfirm)}
               >
-                删除
+                {t.hostManager.delete}
               </button>
             </div>
           </div>

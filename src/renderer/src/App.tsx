@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { MergedLayout } from './components/MergedLayout'
+import { LocaleProvider } from './LocaleContext'
 import {
   HostConfig,
   ConnectionInstance,
@@ -254,6 +255,7 @@ function AppContent(): React.ReactElement {
   // 这样可以避免重复的事件监听和潜在的循环调用
 
   return (
+    <LocaleProvider locale={(appConfig?.language as 'zh-CN' | 'en') || 'zh-CN'}>
     <MergedLayout
       hosts={hosts}
       connections={connections}
@@ -278,6 +280,7 @@ function AppContent(): React.ReactElement {
       onUpdateTerminalConfig={handleUpdateTerminalConfig}
       onUpdateAppConfig={handleUpdateAppConfig}
     />
+    </LocaleProvider>
   )
 }
 

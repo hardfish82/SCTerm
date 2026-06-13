@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { ConnectionInstance, TerminalConfig } from '../../../shared/types'
+import { useLocale } from '../LocaleContext'
 import '@xterm/xterm/css/xterm.css'
 
 type TerminalShortcutCommand = 'terminal:searchHistory'
@@ -27,6 +28,7 @@ function TerminalViewComponent({
   onShortcutActionConsumed,
   onCurrentPathChange
 }: TerminalViewProps): React.ReactElement {
+  const { t } = useLocale()
   const terminalRef = useRef<HTMLDivElement>(null)
   const terminalInstanceRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
@@ -532,7 +534,7 @@ function TerminalViewComponent({
                 type="text"
                 className="flex-1 bg-transparent border-none outline-none text-sm"
                 style={{ color: resolvedTerminalConfig.theme.foreground || '#fff' }}
-                placeholder="搜索终端历史命令..."
+                placeholder={t.search.placeholder}
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value)
@@ -564,7 +566,7 @@ function TerminalViewComponent({
                 }}
               />
               <span className="text-xs ml-2 shrink-0" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
-                Esc 关闭
+                Esc {t.search.close}
               </span>
             </div>
 
@@ -572,13 +574,13 @@ function TerminalViewComponent({
             <div className="flex-1 overflow-y-auto">
               {isLoadingHistory ? (
                 <div className="px-4 py-6 text-center text-xs" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
-                  正在获取命令历史...
+                  {t.search.fetching}
                 </div>
               ) : filteredCommands.length === 0 ? (
                 <div className="px-4 py-6 text-center text-xs" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
                   {historyCommands.length === 0
-                    ? '未找到历史命令'
-                    : '没有匹配的命令'}
+                    ? t.search.noCommands
+                    : t.search.noMatch}
                 </div>
               ) : (
                 filteredCommands.slice(0, 100).map((cmd, idx) => {
@@ -610,8 +612,8 @@ function TerminalViewComponent({
 
             {/* Footer hint */}
             <div className="px-3 py-1.5 border-t text-xs shrink-0 flex justify-between" style={{ borderColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '40', color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
-              <span>↑↓ 导航  ·  Enter 执行  ·  Esc 关闭</span>
-              <span>{filteredCommands.length} 条命令</span>
+              <span>{t.search.hint}</span>
+              <span>{filteredCommands.length} {t.search.commands}</span>
             </div>
           </div>
         </div>
