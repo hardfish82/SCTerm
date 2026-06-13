@@ -512,6 +512,7 @@ function MergedLayoutComponent({
                       isVisible={activeTerminalTab === tab.id}
                       terminalConfig={terminalConfig}
                       shortcutAction={shortcutAction}
+                      onShortcutActionConsumed={() => setShortcutAction(null)}
                       onCurrentPathChange={(path) => {
                         console.log('[MergedLayout] TerminalView onCurrentPathChange callback called:', {
                           connectionId: tab.connectionId,

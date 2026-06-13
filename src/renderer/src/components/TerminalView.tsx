@@ -14,6 +14,7 @@ interface TerminalViewProps {
   isVisible?: boolean
   terminalConfig?: TerminalConfig | null
   shortcutAction?: { id: number; command: TerminalShortcutCommand } | null
+  onShortcutActionConsumed?: () => void
   onCurrentPathChange?: (path: string) => void
 }
 
@@ -23,6 +24,7 @@ function TerminalViewComponent({
   isVisible = true,
   terminalConfig,
   shortcutAction,
+  onShortcutActionConsumed,
   onCurrentPathChange
 }: TerminalViewProps): React.ReactElement {
   const terminalRef = useRef<HTMLDivElement>(null)
@@ -442,7 +444,8 @@ function TerminalViewComponent({
     setSearchQuery('')
     setSelectedIndex(-1)
     fetchHistoryCommands()
-  }, [shortcutAction, isVisible, fetchHistoryCommands])
+    onShortcutActionConsumed?.()
+  }, [shortcutAction, isVisible, fetchHistoryCommands, onShortcutActionConsumed])
 
   useEffect(() => {
     const handleResize = () => {
