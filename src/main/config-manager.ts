@@ -78,35 +78,21 @@ const DEFAULT_CONFIG: AppConfig = {
 
 export class ConfigManager {
   private store: Store<AppConfig>
-  private cachedConfig: AppConfig | null = null
 
   constructor() {
-    try {
-      this.store = new Store<AppConfig>({
-        defaults: DEFAULT_CONFIG
-      })
-      this.store.store // 触发读取验证
-    } catch (_e) {
-      // 旧版本加密文件无法读取，重置为默认配置
-      console.log('旧配置已加密，将使用默认配置')
-      const fresh = new Store<AppConfig>({ defaults: DEFAULT_CONFIG })
-      fresh.clear()
-      this.store = fresh
-    }
-    this.cachedConfig = this.normalizeConfig(this.store.store)
+    this.store = new Store<AppConfig>({
+      defaults: DEFAULT_CONFIG,
+      encryptionKey: 'scterm-config-encryption-key'
+    })
   }
 
   getConfig(): AppConfig {
-    if (!this.cachedConfig) {
-      this.cachedConfig = this.normalizeConfig(this.store.store)
-    }
-    return this.cachedConfig
+    return this.normalizeConfig(this.store.store)
   }
 
   updateConfig(config: Partial<AppConfig>): void {
     const currentConfig = this.getConfig()
     const updatedConfig = this.normalizeConfig({ ...currentConfig, ...config })
-    this.cachedConfig = updatedConfig
     
     // 使用异步写入，避免阻塞主线程
     Promise.resolve().then(() => {
@@ -173,14 +159,12 @@ export class ConfigManager {
     })
 
     this.store.set(normalizedConfig)
-    this.cachedConfig = normalizedConfig
     return normalizedConfig
   }
 
   resetToDefaults(): void {
     this.store.clear()
     this.store.set(DEFAULT_CONFIG)
-    this.cachedConfig = DEFAULT_CONFIG
   }
 
   private normalizeConfig(config: Partial<AppConfig>): AppConfig {
