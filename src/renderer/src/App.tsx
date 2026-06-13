@@ -4,7 +4,6 @@ import {
   HostConfig,
   ConnectionInstance,
   TerminalConfig,
-  ShortcutConfig,
   AppConfig
 } from '../../shared/types'
 
@@ -23,7 +22,6 @@ function AppContent(): React.ReactElement {
   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([])
   const [activeTerminalTab, setActiveTerminalTab] = useState<string | null>(null)
   const [terminalConfig, setTerminalConfig] = useState<TerminalConfig | null>(null)
-  const [shortcuts, setShortcuts] = useState<ShortcutConfig[]>([])
   const [appConfig, setAppConfig] = useState<AppConfig | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
@@ -143,23 +141,9 @@ function AppContent(): React.ReactElement {
       // 重新加载配置
       const newConfig = await window.electronAPI.getConfig()
       setTerminalConfig(newConfig.terminal)
-      setShortcuts(newConfig.shortcuts)
       setAppConfig(newConfig)
     } catch (error) {
       console.error('Failed to update terminal config:', error)
-    }
-  }
-
-  const handleUpdateShortcuts = async (shortcuts: ShortcutConfig[]) => {
-    try {
-      await window.electronAPI.updateConfig({ shortcuts })
-      // 重新加载配置
-      const newConfig = await window.electronAPI.getConfig()
-      setTerminalConfig(newConfig.terminal)
-      setShortcuts(newConfig.shortcuts)
-      setAppConfig(newConfig)
-    } catch (error) {
-      console.error('Failed to update shortcuts:', error)
     }
   }
 
@@ -169,7 +153,6 @@ function AppContent(): React.ReactElement {
       // 重新加载配置
       const newConfig = await window.electronAPI.getConfig()
       setTerminalConfig(newConfig.terminal)
-      setShortcuts(newConfig.shortcuts)
       setAppConfig(newConfig)
     } catch (error) {
       console.error('Failed to update app config:', error)
@@ -223,7 +206,6 @@ function AppContent(): React.ReactElement {
         // 加载配置
         const config = await window.electronAPI.getConfig()
         setTerminalConfig(config.terminal)
-        setShortcuts(config.shortcuts)
         setAppConfig(config)
       } catch (error) {
         console.error('Initialization error:', error)
@@ -278,7 +260,6 @@ function AppContent(): React.ReactElement {
       terminalTabs={terminalTabs}
       activeTerminalTab={activeTerminalTab}
       terminalConfig={terminalConfig}
-      shortcuts={shortcuts}
       appConfig={appConfig}
       isLoading={isLoading}
       onCloseTerminalTab={handleCloseTerminalTab}
@@ -295,7 +276,6 @@ function AppContent(): React.ReactElement {
         setHosts(hosts)
       }}
       onUpdateTerminalConfig={handleUpdateTerminalConfig}
-      onUpdateShortcuts={handleUpdateShortcuts}
       onUpdateAppConfig={handleUpdateAppConfig}
     />
   )

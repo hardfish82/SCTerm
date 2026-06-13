@@ -8,7 +8,6 @@ import {
   HostConfig,
   ConnectionInstance,
   TerminalConfig,
-  ShortcutConfig,
   AppConfig
 } from '../../../shared/types'
 
@@ -18,7 +17,6 @@ interface MergedLayoutProps {
   terminalTabs: TerminalTab[]
   activeTerminalTab: string | null
   terminalConfig: TerminalConfig | null
-  shortcuts: ShortcutConfig[]
   appConfig: AppConfig | null
   isLoading: boolean
   onCloseTerminalTab: (tabId: string) => void
@@ -32,7 +30,6 @@ interface MergedLayoutProps {
   onConnect: (hostId: string) => void
   onRefreshHosts: () => void
   onUpdateTerminalConfig: (config: Partial<TerminalConfig>) => void
-  onUpdateShortcuts: (shortcuts: ShortcutConfig[]) => void
   onUpdateAppConfig: (config: Partial<AppConfig>) => void
 }
 
@@ -50,7 +47,6 @@ function MergedLayoutComponent({
   terminalTabs,
   activeTerminalTab,
   terminalConfig,
-  shortcuts,
   appConfig,
   isLoading,
   onCloseTerminalTab,
@@ -64,7 +60,6 @@ function MergedLayoutComponent({
   onConnect,
   onRefreshHosts,
   onUpdateTerminalConfig,
-  onUpdateShortcuts,
   onUpdateAppConfig
 }: MergedLayoutProps): React.ReactElement {
   const [isHostManagerOpen, setIsHostManagerOpen] = useState(false)
@@ -619,10 +614,8 @@ function MergedLayoutComponent({
             <div className="p-4">
               <SettingsPanel
                 terminalConfig={terminalConfig}
-                shortcuts={shortcuts}
                 appConfig={appConfig}
                 onUpdateTerminalConfig={onUpdateTerminalConfig}
-                onUpdateShortcuts={onUpdateShortcuts}
                 onUpdateAppConfig={onUpdateAppConfig}
               />
             </div>

@@ -1,14 +1,11 @@
 import React, { useState, useEffect } from 'react'
-import { TerminalConfig, TerminalTheme, AppConfig, ShortcutConfig } from '../../../shared/types'
+import { TerminalConfig, TerminalTheme, AppConfig } from '../../../shared/types'
 import { TERMINAL_THEMES, withAlpha } from '../../../shared/terminal-themes'
-import { ShortcutManager } from './ShortcutManager'
 
 interface SettingsPanelProps {
   terminalConfig: TerminalConfig
-  shortcuts: ShortcutConfig[]
   appConfig: AppConfig
   onUpdateTerminalConfig: (config: Partial<TerminalConfig>) => void
-  onUpdateShortcuts: (shortcuts: ShortcutConfig[]) => void
   onUpdateAppConfig: (config: Partial<AppConfig>) => void
 }
 
@@ -16,13 +13,11 @@ const THEMES: TerminalTheme[] = TERMINAL_THEMES
 
 export function SettingsPanel({
   terminalConfig,
-  shortcuts,
   appConfig,
   onUpdateTerminalConfig,
-  onUpdateShortcuts,
   onUpdateAppConfig
 }: SettingsPanelProps): React.ReactElement {
-  const [activeTab, setActiveTab] = useState<'terminal' | 'shortcuts' | 'general'>('terminal')
+  const [activeTab, setActiveTab] = useState<'terminal' | 'general'>('terminal')
   const [fontSize, setFontSize] = useState(terminalConfig.fontSize)
   const [fontFamily, setFontFamily] = useState(terminalConfig.fontFamily)
   const [selectedTheme, setSelectedTheme] = useState(terminalConfig.theme.name)
@@ -214,27 +209,6 @@ export function SettingsPanel({
                }}
              >
                 终端设置
-             </button>
-             <button
-               className={`w-full text-left px-3 py-2 rounded text-xs transition-colors ${
-                 activeTab === 'shortcuts'
-                   ? 'bg-primary-600 text-white'
-                   : ''
-               }`}
-               style={
-                 activeTab === 'shortcuts'
-                   ? {}
-                   : { color: mutedColor }
-               }
-               onClick={() => setActiveTab('shortcuts')}
-               onMouseEnter={(e) => {
-                 if (activeTab !== 'shortcuts') (e.target as HTMLElement).style.color = fgColor
-               }}
-               onMouseLeave={(e) => {
-                 if (activeTab !== 'shortcuts') (e.target as HTMLElement).style.color = mutedColor
-               }}
-             >
-                快捷键
              </button>
              <button
                className={`w-full text-left px-3 py-2 rounded text-xs transition-colors ${
@@ -465,14 +439,7 @@ export function SettingsPanel({
           </div>
         )}
 
-        {activeTab === 'shortcuts' && (
-          <ShortcutManager
-            shortcuts={shortcuts}
-            onUpdateShortcuts={onUpdateShortcuts}
-          />
-        )}
-
-         {activeTab === 'general' && (
+        {activeTab === 'general' && (
            <div className="p-4">
              <div className="mb-4">
                 <h2 className="text-base font-semibold" style={{ color: fgColor }}>通用设置</h2>

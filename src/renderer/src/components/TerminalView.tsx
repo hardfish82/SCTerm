@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
@@ -6,7 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { ConnectionInstance, TerminalConfig } from '../../../shared/types'
 import '@xterm/xterm/css/xterm.css'
 
-type TerminalShortcutCommand = 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find' | 'terminal:searchHistory'
+type TerminalShortcutCommand = 'terminal:searchHistory'
 
 interface TerminalViewProps {
   connectionId: string
@@ -39,7 +39,36 @@ function TerminalViewComponent({
   // 搜索状态
   const [searchVisible, setSearchVisible] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [historyCommands, setHistoryCommands] = useState<string[]>([])
+  const [selectedIndex, setSelectedIndex] = useState(-1)
   const searchInputRef = useRef<HTMLInputElement>(null)
+
+  // 从终端 buffer 提取历史命令
+  const getCommandsFromBuffer = useCallback((): string[] => {
+    const terminal = terminalInstanceRef.current
+    if (!terminal) return []
+
+    const seen = new Set<string>()
+    const commands: string[] = []
+
+    const totalLines = terminal.buffer.active.length
+    const startLine = Math.max(0, totalLines - 5000) // 只读最近 5000 行
+
+    for (let i = startLine; i < totalLines; i++) {
+      const lineObj = terminal.buffer.active.getLine(i)
+      if (!lineObj) continue
+      const text = lineObj.translateToString().trim()
+      if (!text || text.length < 2 || text.length > 500) continue
+      // 跳过明显的提示符/系统输出
+      if (/^\[.*\]\s*$/.test(text)) continue
+      if (/^[%$#>]\s/.test(text)) continue
+      if (seen.has(text)) continue
+      seen.add(text)
+      commands.push(text)
+    }
+
+    return commands.reverse()
+  }, [])
 
   const resolvedTerminalConfig: TerminalConfig = terminalConfig || {
     fontSize: 14,
@@ -395,40 +424,16 @@ function TerminalViewComponent({
       console.error('Failed to apply terminal config:', error)
     }
   }, [connectionId, resolvedTerminalConfig])
-
   useEffect(() => {
     if (!shortcutAction || !isVisible) {
       return
     }
 
-    switch (shortcutAction.command) {
-      case 'terminal:copy':
-        handleCopy()
-        break
-      case 'terminal:paste':
-        void handlePaste()
-        break
-      case 'terminal:clear':
-        handleClear()
-        break
-      case 'terminal:find':
-        handleFind()
-        break
-      case 'terminal:searchHistory':
-        setSearchVisible((prev) => !prev)
-        setSearchQuery('')
-        // 清除上一次搜索的高亮
-        if (terminalInstanceRef.current && searchAddonRef.current) {
-          try {
-            searchAddonRef.current.findNext('')
-          } catch (_) {
-            // reset search
-          }
-        }
-        break
-      default:
-        break
-    }
+    // 打开命令历史搜索
+    setSearchVisible(true)
+    setSearchQuery('')
+    setHistoryCommands(getCommandsFromBuffer())
+    setSelectedIndex(-1)
   }, [shortcutAction, isVisible])
 
   useEffect(() => {
@@ -455,86 +460,40 @@ function TerminalViewComponent({
     }
   }, [])
 
-  // 键盘快捷键处理已经移到 MergedLayout 组件中，避免重复监听
-  // 终端特定的快捷键（如复制粘贴）由 xterm 自身处理
+  // 计算过滤后的命令列表
+  const filteredCommands = searchQuery.trim()
+    ? historyCommands.filter((cmd) =>
+        cmd.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : historyCommands
 
-  const handleCopy = () => {
-    if (terminalInstanceRef.current) {
-      const selection = terminalInstanceRef.current.getSelection()
-      if (selection) {
-        navigator.clipboard.writeText(selection)
-      }
+  const executeSelectedCommand = () => {
+    const terminal = terminalInstanceRef.current
+    if (!terminal) return
+    const idx =
+      selectedIndex >= 0 && selectedIndex < filteredCommands.length
+        ? selectedIndex
+        : (filteredCommands.length > 0 ? 0 : -1)
+    if (idx >= 0) {
+      terminal.paste(filteredCommands[idx])
+      terminal.paste('\r')
     }
-  }
-
-  const handlePaste = async () => {
-    try {
-      const text = await navigator.clipboard.readText()
-      if (terminalInstanceRef.current) {
-        terminalInstanceRef.current.paste(text)
-      }
-    } catch (error) {
-      console.error('Failed to paste:', error)
-    }
-  }
-
-  const handleClear = () => {
-    if (terminalInstanceRef.current) {
-      terminalInstanceRef.current.clear()
-    }
-  }
-
-  const handleFind = () => {
-    if (terminalInstanceRef.current && searchAddonRef.current) {
-      const searchTerm = prompt('搜索终端内容')
-      if (searchTerm) {
-        // Activate search in terminal
-        searchAddonRef.current.findNext(searchTerm)
-
-        // Show a subtle notification instead of alert
-        if (terminalInstanceRef.current) {
-          terminalInstanceRef.current.write(`\r\n\x1b[33m[搜索: "${searchTerm}"]\x1b[0m\r\n`)
-        }
-      }
-    } else if (terminalInstanceRef.current) {
-      // Fallback if search addon not available
-      const searchTerm = prompt('搜索终端内容')
-      if (searchTerm) {
-        terminalInstanceRef.current.write(
-          `\r\n\x1b[33m[搜索功能未完全启用: "${searchTerm}"]\x1b[0m\r\n`
-        )
-      }
-    }
-  }
-
-  const handleSearchInput = (query: string) => {
-    setSearchQuery(query)
-    if (searchAddonRef.current) {
-      try {
-        searchAddonRef.current.findNext(query)
-      } catch (_) {
-        // ignore search errors
-      }
-    }
+    handleSearchClose()
   }
 
   const handleSearchClose = () => {
     setSearchVisible(false)
     setSearchQuery('')
-    if (searchAddonRef.current) {
-      try {
-        searchAddonRef.current.findNext('')
-      } catch (_) {
-        // reset
-      }
-    }
+    setHistoryCommands([])
+    setSelectedIndex(-1)
     terminalInstanceRef.current?.focus()
   }
 
-  // auto-focus search input when visible
+  // auto-focus and reset when visible
   useEffect(() => {
-    if (searchVisible && searchInputRef.current) {
-      searchInputRef.current.focus()
+    if (searchVisible) {
+      setSelectedIndex(-1)
+      setTimeout(() => searchInputRef.current?.focus(), 0)
     }
   }, [searchVisible])
 
@@ -543,55 +502,127 @@ function TerminalViewComponent({
       {/* Terminal Container - Full screen, no status bars */}
       <div ref={terminalRef} className="terminal-container flex-1" />
 
-      {/* Search overlay */}
+      {/* Command history search popover */}
       {searchVisible && (
-        <div
-          className="absolute bottom-0 left-0 right-0 z-50 flex items-center px-3 py-2"
-          style={{
-            backgroundColor: resolvedTerminalConfig.theme.background || '#1e1e1e',
-            borderTop: `1px solid ${resolvedTerminalConfig.theme.brightBlack || '#666'}40`,
-          }}
-        >
-          <svg className="w-4 h-4 mr-2 shrink-0" style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', opacity: 0.6 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input
-            ref={searchInputRef}
-            type="text"
-            className="flex-1 bg-transparent border-none outline-none text-xs"
-            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff' }}
-            placeholder="搜索终端历史..."
-            value={searchQuery}
-            onChange={(e) => handleSearchInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                handleSearchClose()
-              }
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                // find next match
-                if (searchAddonRef.current && searchQuery) {
-                  try {
-                    searchAddonRef.current.findNext(searchQuery)
-                  } catch (_) {}
-                }
-              }
+        <div className="absolute inset-0 z-50 flex items-start justify-center pt-20" onClick={handleSearchClose}>
+          <div
+            className="w-[560px] max-h-[400px] rounded-lg shadow-2xl border flex flex-col overflow-hidden"
+            style={{
+              backgroundColor: resolvedTerminalConfig.theme.background || '#1e1e1e',
+              borderColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '60',
             }}
-          />
-          <span className="text-xs ml-2 shrink-0" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
-            Enter:下一个  Esc:关闭
-          </span>
-          <button
-            className="ml-2 text-xs px-2 py-0.5 rounded hover:opacity-80 shrink-0"
-            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', backgroundColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '30' }}
-            onClick={handleSearchClose}
+            onClick={(e) => e.stopPropagation()}
           >
-            关闭
-          </button>
+            {/* Search header */}
+            <div className="flex items-center px-3 py-2 border-b shrink-0" style={{ borderColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '40' }}>
+              <svg className="w-4 h-4 mr-2 shrink-0" style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', opacity: 0.6 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                ref={searchInputRef}
+                type="text"
+                className="flex-1 bg-transparent border-none outline-none text-sm"
+                style={{ color: resolvedTerminalConfig.theme.foreground || '#fff' }}
+                placeholder="搜索终端历史命令..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  setSelectedIndex(-1)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault()
+                    handleSearchClose()
+                    return
+                  }
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    executeSelectedCommand()
+                    return
+                  }
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    setSelectedIndex((prev) =>
+                      prev < filteredCommands.length - 1 ? prev + 1 : filteredCommands.length - 1
+                    )
+                    return
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    setSelectedIndex((prev) => (prev > 0 ? prev - 1 : 0))
+                    return
+                  }
+                }}
+              />
+              <span className="text-xs ml-2 shrink-0" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
+                Esc 关闭
+              </span>
+            </div>
+
+            {/* Command list */}
+            <div className="flex-1 overflow-y-auto">
+              {filteredCommands.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
+                  {historyCommands.length === 0
+                    ? '未找到历史命令'
+                    : '没有匹配的命令'}
+                </div>
+              ) : (
+                filteredCommands.slice(0, 100).map((cmd, idx) => {
+                  const isSelected = idx === selectedIndex
+                  const matchText = searchQuery.trim() ? highlightMatch(cmd, searchQuery.trim()) : cmd
+                  return (
+                    <button
+                      key={idx}
+                      className="w-full text-left px-3 py-1.5 text-xs transition-colors truncate block"
+                      style={{
+                        backgroundColor: isSelected
+                          ? (resolvedTerminalConfig.theme.selection || '#264f78')
+                          : 'transparent',
+                        color: isSelected
+                          ? '#fff'
+                          : (resolvedTerminalConfig.theme.foreground || '#ddd'),
+                      }}
+                      onClick={() => {
+                        setSelectedIndex(idx)
+                        if (terminalInstanceRef.current) {
+                          terminalInstanceRef.current.paste(cmd)
+                          terminalInstanceRef.current.paste('\r')
+                        }
+                        handleSearchClose()
+                      }}
+                    >
+                      {matchText}
+                    </button>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Footer hint */}
+            <div className="px-3 py-1.5 border-t text-xs shrink-0 flex justify-between" style={{ borderColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '40', color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
+              <span>↑↓ 导航  ·  Enter 执行  ·  Esc 关闭</span>
+              <span>{filteredCommands.length} 条命令</span>
+            </div>
+          </div>
         </div>
       )}
     </div>
+  )
+}
+
+/** 高亮匹配部分（简易实现，避免引入DOM渲染依赖） */
+function highlightMatch(text: string, query: string): React.ReactNode {
+  const lower = text.toLowerCase()
+  const q = query.toLowerCase()
+  const idx = lower.indexOf(q)
+  if (idx === -1) return text
+  return (
+    <>
+      {text.slice(0, idx)}
+      <span style={{ color: '#f5c842', fontWeight: 600 }}>{text.slice(idx, idx + query.length)}</span>
+      {text.slice(idx + query.length)}
+    </>
   )
 }
 
