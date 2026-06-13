@@ -279,7 +279,7 @@ export const TERMINAL_THEMES: TerminalTheme[] = [
   }
 ]
 
-export const DEFAULT_TERMINAL_THEME = TERMINAL_THEMES[0]
+export const DEFAULT_TERMINAL_THEME = TERMINAL_THEMES[9] // Gruvbox Dark
 
 export const DEFAULT_TERMINAL_CONFIG: TerminalConfig = {
   fontSize: 14,

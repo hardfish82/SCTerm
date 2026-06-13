@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { TerminalConfig, TerminalTheme, AppConfig } from '../../../shared/types'
 import { TERMINAL_THEMES, withAlpha } from '../../../shared/terminal-themes'
 
@@ -30,14 +30,77 @@ export function SettingsPanel({
   const [appVersion, setAppVersion] = useState('1.0.0')
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
+  // 防止 external config 更新时回写
+  const externalUpdateRef = useRef(false)
+
   useEffect(() => {
+    externalUpdateRef.current = true
     setFontSize(terminalConfig.fontSize)
     setFontFamily(terminalConfig.fontFamily)
     setSelectedTheme(terminalConfig.theme.name)
     setCursorStyle(terminalConfig.cursorStyle)
     setCursorBlink(terminalConfig.cursorBlink)
     setScrollback(terminalConfig.scrollback)
+    externalUpdateRef.current = false
   }, [terminalConfig])
+
+  // 所有终端设置即时生效（debounce 避免 slider 高频触发）
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const debouncedUpdate = (config: Partial<TerminalConfig>) => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      onUpdateTerminalConfig(config)
+    }, 150)
+  }
+
+  // 字体大小即时生效
+  useEffect(() => {
+    if (externalUpdateRef.current) return
+    if (fontSize !== terminalConfig.fontSize) {
+      debouncedUpdate({ fontSize })
+    }
+  }, [fontSize])
+
+  // 字体家族即时生效
+  useEffect(() => {
+    if (externalUpdateRef.current) return
+    if (fontFamily !== terminalConfig.fontFamily) {
+      debouncedUpdate({ fontFamily })
+    }
+  }, [fontFamily])
+
+  // 主题即时生效
+  useEffect(() => {
+    if (externalUpdateRef.current) return
+    const theme = THEMES.find(t => t.name === selectedTheme)
+    if (theme && theme.name !== terminalConfig?.theme?.name) {
+      onUpdateTerminalConfig({ theme })
+    }
+  }, [selectedTheme])
+
+  // 光标样式即时生效
+  useEffect(() => {
+    if (externalUpdateRef.current) return
+    if (cursorStyle !== terminalConfig.cursorStyle) {
+      onUpdateTerminalConfig({ cursorStyle })
+    }
+  }, [cursorStyle])
+
+  // 光标闪烁即时生效
+  useEffect(() => {
+    if (externalUpdateRef.current) return
+    if (cursorBlink !== terminalConfig.cursorBlink) {
+      onUpdateTerminalConfig({ cursorBlink })
+    }
+  }, [cursorBlink])
+
+  // 回滚行数即时生效
+  useEffect(() => {
+    if (externalUpdateRef.current) return
+    if (scrollback !== terminalConfig.scrollback) {
+      debouncedUpdate({ scrollback })
+    }
+  }, [scrollback])
 
   useEffect(() => {
     setLanguage(appConfig.language || 'zh-CN')
@@ -61,19 +124,6 @@ export function SettingsPanel({
     }, 3000)
   }
 
-  const handleSaveTerminalSettings = () => {
-    const theme = THEMES.find(t => t.name === selectedTheme) || THEMES[0]
-    
-    onUpdateTerminalConfig({
-      fontSize,
-      fontFamily,
-      theme,
-      cursorStyle,
-      cursorBlink,
-      scrollback
-    })
-  }
-
   const handleLanguageChange = (newLanguage: 'zh-CN' | 'en') => {
     setLanguage(newLanguage)
     onUpdateAppConfig({ language: newLanguage })
@@ -89,26 +139,6 @@ export function SettingsPanel({
     setAutoCheckUpdates(checked)
     onUpdateAppConfig({ autoCheckUpdates: checked })
     showStatus(checked ? '已启用自动更新检查' : '已关闭自动更新检查')
-  }
-
-  const handleResetTerminalSettings = () => {
-    const defaultTheme = THEMES[0]
-    
-    setFontSize(14)
-    setFontFamily('Menlo, Monaco, "Courier New", monospace')
-    setSelectedTheme(defaultTheme.name)
-    setCursorStyle('block')
-    setCursorBlink(true)
-    setScrollback(10000)
-    
-    onUpdateTerminalConfig({
-      fontSize: 14,
-      fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-      theme: defaultTheme,
-      cursorStyle: 'block',
-      cursorBlink: true,
-      scrollback: 10000
-    })
   }
 
   const handleExportConfig = async () => {
@@ -252,20 +282,6 @@ export function SettingsPanel({
                   <p className="text-xs" style={{ color: mutedColor }}>自定义终端外观和行为</p>
                </div>
                
-               <div className="flex space-x-2">
-                 <button
-                   className="btn btn-secondary text-xs"
-                   onClick={handleResetTerminalSettings}
-                 >
-                    重置
-                 </button>
-                 <button
-                   className="btn btn-primary text-xs"
-                   onClick={handleSaveTerminalSettings}
-                 >
-                    保存
-                 </button>
-               </div>
              </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
