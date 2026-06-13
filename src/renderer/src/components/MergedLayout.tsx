@@ -404,7 +404,7 @@ function MergedLayoutComponent({
                 {terminalTabs.map((tab) => (
                   <div
                     key={tab.id}
-                    className="flex items-center px-3 py-2 rounded-t-lg border-t border-x transition-colors flex-shrink-0"
+                    className="flex items-center px-3 py-2 rounded-t-lg border-t border-x transition-colors flex-shrink-0 relative"
                     style={{
                       maxWidth: '180px',
                       minWidth: '100px',
@@ -416,11 +416,14 @@ function MergedLayoutComponent({
                     }}
                     onClick={() => onSwitchTerminalTab(tab.id)}
                   >
+                    {activeTerminalTab === tab.id && (
+                      <div className="absolute bottom-0 left-3 right-3 h-0.5 rounded-t" style={{ backgroundColor: tc.accent }} />
+                    )}
                     {/* 合并连接状态灯和重连按钮 */}
                     {(tab.status === 'disconnected' || tab.status === 'error') ? (
                       <button
                         className="w-4 h-4 flex items-center justify-center rounded-full mr-2 flex-shrink-0 transition-colors"
-                        style={{ backgroundColor: tc.danger }}
+                        style={{ backgroundColor: '#dc2626' }}
                         onClick={(e) => {
                           e.stopPropagation()
                           onReconnectTerminalTab(tab.id)
@@ -430,17 +433,18 @@ function MergedLayoutComponent({
                         <span className="text-xs text-white">↻</span>
                       </button>
                     ) : (
-                      <div
-                        className="w-2 h-2 rounded-full mr-2 flex-shrink-0"
+                      <span
+                        className="w-3 h-3 rounded-full mr-2 flex-shrink-0 border"
                         style={{
                           backgroundColor:
-                            tab.status === 'connected' ? tc.success :
-                            tab.status === 'connecting' ? tc.warning :
-                            tc.muted
+                            tab.status === 'connected' ? '#22c55e' :
+                            tab.status === 'connecting' ? '#eab308' :
+                            '#9ca3af',
+                          borderColor: tab.status === 'connected' ? '#16a34a' : tab.status === 'connecting' ? '#ca8a04' : '#6b7280'
                         }}
                       />
                     )}
-                    <span className="text-xs whitespace-nowrap overflow-hidden text-ellipsis flex-1 min-w-0" style={{ color: tc.text }}>
+                    <span className="text-xs whitespace-nowrap overflow-hidden text-ellipsis flex-1 min-w-0" style={{ color: tc.text, fontWeight: activeTerminalTab === tab.id ? 600 : 400 }}>
                       {tab.title}
                     </span>
                     <button

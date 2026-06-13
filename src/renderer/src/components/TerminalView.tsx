@@ -59,13 +59,13 @@ function TerminalViewComponent({
           .split('\n')
           .map((line: string) => line.trim())
           .filter((line: string) => line.length > 1)
-        // 去重（保留最近出现的）
+        // 去重（保留最近出现的，逆序排列：最新在前）
         const seen = new Set<string>()
         const uniqueCommands: string[] = []
         for (let i = lines.length - 1; i >= 0; i--) {
           if (!seen.has(lines[i])) {
             seen.add(lines[i])
-            uniqueCommands.unshift(lines[i])
+            uniqueCommands.push(lines[i])
           }
         }
         setHistoryCommands(uniqueCommands)
@@ -479,15 +479,13 @@ function TerminalViewComponent({
     : historyCommands
 
   const executeSelectedCommand = () => {
-    const terminal = terminalInstanceRef.current
-    if (!terminal) return
     const idx =
       selectedIndex >= 0 && selectedIndex < filteredCommands.length
         ? selectedIndex
         : (filteredCommands.length > 0 ? 0 : -1)
     if (idx >= 0) {
-      terminal.paste(filteredCommands[idx])
-      terminal.paste('\r')
+      // 通过 SSH 通道写入终端，shell 才能正确记录和执行
+      window.electronAPI.writeToTerminal({ connectionId, data: filteredCommands[idx] + '\r' })
     }
     handleSearchClose()
   }
@@ -599,11 +597,7 @@ function TerminalViewComponent({
                           : (resolvedTerminalConfig.theme.foreground || '#ddd'),
                       }}
                       onClick={() => {
-                        setSelectedIndex(idx)
-                        if (terminalInstanceRef.current) {
-                          terminalInstanceRef.current.paste(cmd)
-                          terminalInstanceRef.current.paste('\r')
-                        }
+                        window.electronAPI.writeToTerminal({ connectionId, data: cmd + '\r' })
                         handleSearchClose()
                       }}
                     >
