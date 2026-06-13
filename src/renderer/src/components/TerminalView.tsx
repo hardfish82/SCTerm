@@ -30,6 +30,16 @@ function TerminalViewComponent({
   // 用于缓冲终端输出，直到检测到完整命令
   const stdoutBufferRef = useRef<string>('')
 
+  const canMeasureTerminal = (): boolean => {
+    const container = terminalRef.current
+    return Boolean(
+      container &&
+        container.offsetParent !== null &&
+        container.clientWidth > 0 &&
+        container.clientHeight > 0
+    )
+  }
+
   useEffect(() => {
     if (!terminalRef.current) return
 
@@ -89,7 +99,9 @@ function TerminalViewComponent({
       newTerminal.loadAddon(webLinksAddon)
 
       newTerminal.open(terminalRef.current)
-      fitAddon.fit()
+      if (canMeasureTerminal()) {
+        fitAddon.fit()
+      }
 
       terminalInstanceRef.current = newTerminal
       fitAddonRef.current = fitAddon
@@ -106,7 +118,7 @@ function TerminalViewComponent({
 
     // Handle terminal resize
     const resizeObserver = new ResizeObserver(() => {
-      if (fitAddonRef.current) {
+      if (fitAddonRef.current && canMeasureTerminal()) {
         try {
           fitAddonRef.current.fit()
           const { cols, rows } = terminal
@@ -193,12 +205,6 @@ function TerminalViewComponent({
     // Listen for terminal data
     const unsubscribe = window.electronAPI.onTerminalData(
       (data) => {
-        // 只有当当前tab可见时才处理数据
-        if (!isVisible) {
-          console.log(`Skipping data for ${connectionId} - tab not visible`)
-          return
-        }
-        
         console.log(`[DEBUG] Terminal data received for ${connectionId}:`, data.connectionId, data.data.type, 'data length:', data.data.data?.length || 0)
         
         // 严格过滤：只有匹配当前connectionId且终端实例存在时才处理
@@ -313,13 +319,28 @@ function TerminalViewComponent({
     }
   }, [connectionId, isVisible, onCurrentPathChange])
 
-  // 当tab可见性变化时，自动聚焦终端
+  // 当tab可见性变化时，重新测量并刷新终端，再聚焦到末尾
   useEffect(() => {
     if (isVisible && terminalInstanceRef.current) {
-      console.log(`Focusing terminal for ${connectionId} - tab is visible`)
+      console.log(`Restoring terminal for ${connectionId} - tab is visible`)
       // 延迟一点确保DOM已经完全渲染
       setTimeout(() => {
-        if (terminalInstanceRef.current?.element) {
+        if (terminalInstanceRef.current?.element && canMeasureTerminal()) {
+          if (fitAddonRef.current) {
+            try {
+              fitAddonRef.current.fit()
+              const { cols, rows } = terminalInstanceRef.current
+              window.electronAPI.resizeTerminal({ connectionId, cols, rows })
+            } catch (error) {
+              console.error('Failed to fit terminal when tab becomes visible:', error)
+            }
+          }
+
+          if (terminalInstanceRef.current.rows > 0) {
+            terminalInstanceRef.current.refresh(0, terminalInstanceRef.current.rows - 1)
+          }
+
+          terminalInstanceRef.current.scrollToBottom()
           terminalInstanceRef.current.focus()
         }
       }, 50)
@@ -328,7 +349,7 @@ function TerminalViewComponent({
 
   useEffect(() => {
     const handleResize = () => {
-      if (fitAddonRef.current) {
+      if (fitAddonRef.current && canMeasureTerminal()) {
         try {
           fitAddonRef.current.fit()
         } catch (error) {
