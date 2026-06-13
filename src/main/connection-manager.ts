@@ -1386,6 +1386,24 @@ export class ConnectionManager extends EventEmitter {
     })
   }
 
+  /**
+   * 在远程主机上执行命令并返回 stdout 输出
+   * 用于获取 history、环境变量等
+   */
+  async execCommand(connectionId: string, command: string): Promise<{ success: boolean; output: string; error?: string }> {
+    const sshClient = this.sshClients.get(connectionId)
+    if (!sshClient) {
+      return { success: false, output: '', error: 'SSH client not found' }
+    }
+
+    try {
+      const output = await this.executeSSHCommand(sshClient, command)
+      return { success: true, output }
+    } catch (error) {
+      return { success: false, output: '', error: error instanceof Error ? error.message : 'Unknown error' }
+    }
+  }
+
   // 解析存储大小字符串 - 支持 Linux (926Gi) 和标准格式 (926G, 1.2T)
   private parseStorageSize(sizeStr: string): number {
     if (!sizeStr) return 0

@@ -291,6 +291,7 @@ function setupIPCHandlers(
   // Terminal communication
   ipcMain.handle('terminal:write', (_, { connectionId, data }) => connectionManager.writeToTerminal(connectionId, data))
   ipcMain.handle('terminal:resize', (_, { connectionId, cols, rows }) => connectionManager.resizeTerminal(connectionId, cols, rows))
+  ipcMain.handle('terminal:exec-command', (_, { connectionId, command }) => connectionManager.execCommand(connectionId, command))
 
   // Config management
   ipcMain.handle('config:get', () => configManager.getConfig())

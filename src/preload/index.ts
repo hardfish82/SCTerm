@@ -41,6 +41,9 @@ const electronAPI = {
   
   resizeTerminal: (params: IPCChannels['terminal:resize']) => 
     ipcRenderer.invoke('terminal:resize', params),
+
+  execCommand: (params: { connectionId: string; command: string }) =>
+    ipcRenderer.invoke('terminal:exec-command', params),
   
   // Config management
   getConfig: () => ipcRenderer.invoke('config:get'),

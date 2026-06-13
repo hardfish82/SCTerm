@@ -41,34 +41,42 @@ function TerminalViewComponent({
   const [searchQuery, setSearchQuery] = useState('')
   const [historyCommands, setHistoryCommands] = useState<string[]>([])
   const [selectedIndex, setSelectedIndex] = useState(-1)
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  // 从终端 buffer 提取历史命令
-  const getCommandsFromBuffer = useCallback((): string[] => {
-    const terminal = terminalInstanceRef.current
-    if (!terminal) return []
-
-    const seen = new Set<string>()
-    const commands: string[] = []
-
-    const totalLines = terminal.buffer.active.length
-    const startLine = Math.max(0, totalLines - 5000) // 只读最近 5000 行
-
-    for (let i = startLine; i < totalLines; i++) {
-      const lineObj = terminal.buffer.active.getLine(i)
-      if (!lineObj) continue
-      const text = lineObj.translateToString().trim()
-      if (!text || text.length < 2 || text.length > 500) continue
-      // 跳过明显的提示符/系统输出
-      if (/^\[.*\]\s*$/.test(text)) continue
-      if (/^[%$#>]\s/.test(text)) continue
-      if (seen.has(text)) continue
-      seen.add(text)
-      commands.push(text)
+  // 通过远程 SSH 执行 history 命令获取命令历史
+  const fetchHistoryCommands = useCallback(async () => {
+    setIsLoadingHistory(true)
+    try {
+      const result = await window.electronAPI.execCommand({
+        connectionId,
+        command: 'cat ~/.bash_history ~/.zsh_history ~/.sh_history ~/.history 2>/dev/null | grep -v "^#" | grep -v "^history" | tail -n 2000'
+      })
+      if (result.success && result.output) {
+        const lines = (result.output as string)
+          .split('\n')
+          .map((line: string) => line.trim())
+          .filter((line: string) => line.length > 1)
+        // 去重（保留最近出现的）
+        const seen = new Set<string>()
+        const uniqueCommands: string[] = []
+        for (let i = lines.length - 1; i >= 0; i--) {
+          if (!seen.has(lines[i])) {
+            seen.add(lines[i])
+            uniqueCommands.unshift(lines[i])
+          }
+        }
+        setHistoryCommands(uniqueCommands)
+      } else {
+        setHistoryCommands([])
+      }
+    } catch (error) {
+      console.error('Failed to fetch history:', error)
+      setHistoryCommands([])
+    } finally {
+      setIsLoadingHistory(false)
     }
-
-    return commands.reverse()
-  }, [])
+  }, [connectionId])
 
   const resolvedTerminalConfig: TerminalConfig = terminalConfig || {
     fontSize: 14,
@@ -432,9 +440,9 @@ function TerminalViewComponent({
     // 打开命令历史搜索
     setSearchVisible(true)
     setSearchQuery('')
-    setHistoryCommands(getCommandsFromBuffer())
     setSelectedIndex(-1)
-  }, [shortcutAction, isVisible])
+    fetchHistoryCommands()
+  }, [shortcutAction, isVisible, fetchHistoryCommands])
 
   useEffect(() => {
     const handleResize = () => {
@@ -561,7 +569,11 @@ function TerminalViewComponent({
 
             {/* Command list */}
             <div className="flex-1 overflow-y-auto">
-              {filteredCommands.length === 0 ? (
+              {isLoadingHistory ? (
+                <div className="px-4 py-6 text-center text-xs" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
+                  正在获取命令历史...
+                </div>
+              ) : filteredCommands.length === 0 ? (
                 <div className="px-4 py-6 text-center text-xs" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
                   {historyCommands.length === 0
                     ? '未找到历史命令'
