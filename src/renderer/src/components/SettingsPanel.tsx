@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { TerminalConfig, TerminalTheme, AppConfig, ShortcutConfig } from '../../../shared/types'
+import { TERMINAL_THEMES, withAlpha } from '../../../shared/terminal-themes'
 import { ShortcutManager } from './ShortcutManager'
 
 interface SettingsPanelProps {
@@ -11,100 +12,7 @@ interface SettingsPanelProps {
   onUpdateAppConfig: (config: Partial<AppConfig>) => void
 }
 
-const THEMES: TerminalTheme[] = [
-  {
-    name: 'Default',
-    foreground: '#ffffff',
-    background: '#1e1e1e',
-    cursor: '#ffffff',
-    selection: '#264f78',
-    black: '#000000',
-    red: '#cd3131',
-    green: '#0dbc79',
-    yellow: '#e5e510',
-    blue: '#2472c8',
-    magenta: '#bc3fbc',
-    cyan: '#11a8cd',
-    white: '#e5e5e5',
-    brightBlack: '#666666',
-    brightRed: '#f14c4c',
-    brightGreen: '#23d18b',
-    brightYellow: '#f5f543',
-    brightBlue: '#3b8eea',
-    brightMagenta: '#d670d6',
-    brightCyan: '#29b8db',
-    brightWhite: '#ffffff'
-  },
-  {
-    name: 'Solarized Dark',
-    foreground: '#839496',
-    background: '#002b36',
-    cursor: '#839496',
-    selection: '#073642',
-    black: '#073642',
-    red: '#dc322f',
-    green: '#859900',
-    yellow: '#b58900',
-    blue: '#268bd2',
-    magenta: '#d33682',
-    cyan: '#2aa198',
-    white: '#eee8d5',
-    brightBlack: '#002b36',
-    brightRed: '#cb4b16',
-    brightGreen: '#586e75',
-    brightYellow: '#657b83',
-    brightBlue: '#839496',
-    brightMagenta: '#6c71c4',
-    brightCyan: '#93a1a1',
-    brightWhite: '#fdf6e3'
-  },
-  {
-    name: 'Solarized Light',
-    foreground: '#657b83',
-    background: '#fdf6e3',
-    cursor: '#657b83',
-    selection: '#eee8d5',
-    black: '#073642',
-    red: '#dc322f',
-    green: '#859900',
-    yellow: '#b58900',
-    blue: '#268bd2',
-    magenta: '#d33682',
-    cyan: '#2aa198',
-    white: '#eee8d5',
-    brightBlack: '#002b36',
-    brightRed: '#cb4b16',
-    brightGreen: '#586e75',
-    brightYellow: '#657b83',
-    brightBlue: '#839496',
-    brightMagenta: '#6c71c4',
-    brightCyan: '#93a1a1',
-    brightWhite: '#fdf6e3'
-  },
-  {
-    name: 'One Dark',
-    foreground: '#abb2bf',
-    background: '#282c34',
-    cursor: '#528bff',
-    selection: '#3e4451',
-    black: '#282c34',
-    red: '#e06c75',
-    green: '#98c379',
-    yellow: '#e5c07b',
-    blue: '#61afef',
-    magenta: '#c678dd',
-    cyan: '#56b6c2',
-    white: '#dcdfe4',
-    brightBlack: '#5c6370',
-    brightRed: '#e86671',
-    brightGreen: '#89ca78',
-    brightYellow: '#dcc16e',
-    brightBlue: '#4fa6ed',
-    brightMagenta: '#c375d0',
-    brightCyan: '#48b0bd',
-    brightWhite: '#e6e6e6'
-  }
-]
+const THEMES: TerminalTheme[] = TERMINAL_THEMES
 
 export function SettingsPanel({
   terminalConfig,
@@ -268,40 +176,84 @@ export function SettingsPanel({
     showStatus('诊断信息已复制到剪贴板，可粘贴到问题反馈中')
   }
 
+  const theme = terminalConfig.theme
+  const bgColor = theme.background || '#1e1e1e'
+  const fgColor = theme.foreground || '#e5e5e5'
+  const mutedColor = theme.brightBlack || '#666666'
+  const accentColor = theme.blue || '#2472c8'
+  const borderColor = theme.brightBlack ? withAlpha(theme.brightBlack, 0.4) : 'rgba(255,255,255,0.08)'
+  const cardBg = theme.brightBlack ? withAlpha(theme.brightBlack, 0.15) : 'rgba(255,255,255,0.05)'
+  const sidebarBg = theme.brightBlack ? withAlpha(theme.black || theme.brightBlack, 0.3) : 'rgba(0,0,0,0.2)'
+  const inputBg = theme.black || '#1e1e1e'
+  const subtleText = theme.brightBlack || '#5a5a5a'
+
   return (
-    <div className="h-full flex">
+    <div className="h-full flex" style={{ backgroundColor: bgColor, color: fgColor }}>
       {/* Sidebar */}
-      <div className="w-64 bg-gray-800 border-r border-gray-700">
-         <div className="p-6">
-            <h2 className="text-xl font-bold text-white mb-6">设置</h2>
-           <nav className="space-y-1">
+      <div className="w-48 shrink-0 border-r" style={{ backgroundColor: sidebarBg, borderColor }}>
+         <div className="p-4">
+            <h2 className="text-sm font-semibold mb-4" style={{ color: fgColor }}>设置</h2>
+           <nav className="space-y-0.5">
              <button
-               className={`w-full text-left px-4 py-3 rounded-lg transition-colors ${
+               className={`w-full text-left px-3 py-2 rounded text-xs transition-colors ${
                  activeTab === 'terminal'
                    ? 'bg-primary-600 text-white'
-                   : 'text-gray-400 hover:text-white hover:bg-gray-700'
+                   : ''
                }`}
+               style={
+                 activeTab === 'terminal'
+                   ? {}
+                   : { color: mutedColor }
+               }
                onClick={() => setActiveTab('terminal')}
+               onMouseEnter={(e) => {
+                 if (activeTab !== 'terminal') (e.target as HTMLElement).style.color = fgColor
+               }}
+               onMouseLeave={(e) => {
+                 if (activeTab !== 'terminal') (e.target as HTMLElement).style.color = mutedColor
+               }}
              >
                 终端设置
              </button>
              <button
-               className={`w-full text-left px-4 py-3 rounded-lg transition-colors ${
+               className={`w-full text-left px-3 py-2 rounded text-xs transition-colors ${
                  activeTab === 'shortcuts'
                    ? 'bg-primary-600 text-white'
-                   : 'text-gray-400 hover:text-white hover:bg-gray-700'
+                   : ''
                }`}
+               style={
+                 activeTab === 'shortcuts'
+                   ? {}
+                   : { color: mutedColor }
+               }
                onClick={() => setActiveTab('shortcuts')}
+               onMouseEnter={(e) => {
+                 if (activeTab !== 'shortcuts') (e.target as HTMLElement).style.color = fgColor
+               }}
+               onMouseLeave={(e) => {
+                 if (activeTab !== 'shortcuts') (e.target as HTMLElement).style.color = mutedColor
+               }}
              >
                 快捷键
              </button>
              <button
-               className={`w-full text-left px-4 py-3 rounded-lg transition-colors ${
+               className={`w-full text-left px-3 py-2 rounded text-xs transition-colors ${
                  activeTab === 'general'
                    ? 'bg-primary-600 text-white'
-                   : 'text-gray-400 hover:text-white hover:bg-gray-700'
+                   : ''
                }`}
+               style={
+                 activeTab === 'general'
+                   ? {}
+                   : { color: mutedColor }
+               }
                onClick={() => setActiveTab('general')}
+               onMouseEnter={(e) => {
+                 if (activeTab !== 'general') (e.target as HTMLElement).style.color = fgColor
+               }}
+               onMouseLeave={(e) => {
+                 if (activeTab !== 'general') (e.target as HTMLElement).style.color = mutedColor
+               }}
              >
                 通用设置
              </button>
@@ -312,29 +264,29 @@ export function SettingsPanel({
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
         {statusMessage && (
-          <div className="px-6 pt-6">
-            <div className="rounded-lg border border-primary-500/40 bg-primary-500/10 px-4 py-3 text-sm text-primary-100">
+          <div className="px-4 pt-4">
+            <div className="rounded-lg border px-3 py-2 text-xs" style={{ borderColor: accentColor + '40', backgroundColor: accentColor + '18', color: fgColor }}>
               {statusMessage}
             </div>
           </div>
         )}
         {activeTab === 'terminal' && (
-          <div className="p-6">
-             <div className="flex items-center justify-between mb-6">
+          <div className="p-4">
+             <div className="flex items-center justify-between mb-4">
                <div>
-                  <h2 className="text-2xl font-bold text-white">终端设置</h2>
-                  <p className="text-gray-400">自定义终端外观和行为</p>
+                  <h2 className="text-base font-semibold" style={{ color: fgColor }}>终端设置</h2>
+                  <p className="text-xs" style={{ color: mutedColor }}>自定义终端外观和行为</p>
                </div>
                
-               <div className="flex space-x-3">
+               <div className="flex space-x-2">
                  <button
-                   className="btn btn-secondary"
+                   className="btn btn-secondary text-xs"
                    onClick={handleResetTerminalSettings}
                  >
                     重置
                  </button>
                  <button
-                   className="btn btn-primary"
+                   className="btn btn-primary text-xs"
                    onClick={handleSaveTerminalSettings}
                  >
                     保存
@@ -342,18 +294,18 @@ export function SettingsPanel({
                </div>
              </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Left Column */}
-              <div className="space-y-6">
-                 <div className="card p-6">
-                    <h3 className="text-lg font-medium text-white mb-4">字体设置</h3>
+              <div className="space-y-4">
+                 <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                    <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>字体设置</h3>
                    
-                   <div className="space-y-4">
+                   <div className="space-y-3">
                      <div>
-                       <label className="block text-sm font-medium text-gray-300 mb-2">
+                       <label className="block text-xs font-medium mb-1.5" style={{ color: mutedColor }}>
                           字体大小
                        </label>
-                       <div className="flex items-center space-x-4">
+                       <div className="flex items-center space-x-3">
                          <input
                            type="range"
                            min="8"
@@ -363,45 +315,47 @@ export function SettingsPanel({
                            onChange={(e) => setFontSize(parseInt(e.target.value))}
                            className="flex-1"
                          />
-                         <span className="text-sm text-gray-300 w-12">{fontSize}px</span>
+                         <span className="text-xs w-10" style={{ color: mutedColor }}>{fontSize}px</span>
                        </div>
                      </div>
                      
                      <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">
+                        <label className="block text-xs font-medium mb-1.5" style={{ color: mutedColor }}>
                           字体家族
                         </label>
                        <input
                          type="text"
-                         className="input w-full"
+                         className="input w-full text-xs"
+                         style={{ backgroundColor: inputBg, color: fgColor, borderColor }}
                          value={fontFamily}
                          onChange={(e) => setFontFamily(e.target.value)}
-                          placeholder="例如: Menlo, Monaco, 'Courier New', monospace"
+                          placeholder="例如: Menlo, Monaco, monospace"
                         />
-                        <p className="mt-1 text-xs text-gray-500">
+                        <p className="mt-1 text-xs" style={{ color: subtleText }}>
                           输入字体家族名称，多个字体用逗号分隔
                         </p>
                      </div>
                    </div>
                  </div>
 
-                 <div className="card p-6">
-                    <h3 className="text-lg font-medium text-white mb-4">光标设置</h3>
+                 <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                    <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>光标设置</h3>
                    
-                   <div className="space-y-4">
+                   <div className="space-y-3">
                      <div>
-                       <label className="block text-sm font-medium text-gray-300 mb-2">
+                       <label className="block text-xs font-medium mb-1.5" style={{ color: mutedColor }}>
                           光标样式
                        </label>
-                       <div className="grid grid-cols-3 gap-2">
+                       <div className="grid grid-cols-3 gap-1.5">
                          {(['block', 'underline', 'bar'] as const).map(style => (
                            <button
                              key={style}
-                             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                             className="px-3 py-1.5 rounded text-xs font-medium transition-colors"
+                             style={
                                cursorStyle === style
-                                 ? 'bg-primary-600 text-white'
-                                 : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                             }`}
+                                 ? { backgroundColor: accentColor, color: '#fff' }
+                                 : { backgroundColor: inputBg, color: mutedColor }
+                             }
                              onClick={() => setCursorStyle(style)}
                            >
                              {style.charAt(0).toUpperCase() + style.slice(1)}
@@ -412,10 +366,10 @@ export function SettingsPanel({
                      
                      <div className="flex items-center justify-between">
                        <div>
-                         <label className="block text-sm font-medium text-gray-300">
+                         <label className="block text-xs font-medium" style={{ color: mutedColor }}>
                             光标闪烁
                           </label>
-                          <p className="text-sm text-gray-500">启用光标闪烁效果</p>
+                          <p className="text-xs" style={{ color: subtleText }}>启用光标闪烁效果</p>
                        </div>
                        <label className="relative inline-flex items-center cursor-pointer">
                          <input
@@ -424,7 +378,7 @@ export function SettingsPanel({
                            checked={cursorBlink}
                            onChange={(e) => setCursorBlink(e.target.checked)}
                          />
-                         <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                         <div className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" style={{ backgroundColor: inputBg }}></div>
                        </label>
                      </div>
                    </div>
@@ -432,17 +386,18 @@ export function SettingsPanel({
               </div>
 
               {/* Right Column */}
-              <div className="space-y-6">
-                 <div className="card p-6">
-                    <h3 className="text-lg font-medium text-white mb-4">选择主题</h3>
+              <div className="space-y-4">
+                 <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                    <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>选择主题</h3>
                    
-                   <div className="space-y-4">
+                   <div className="space-y-3">
                      <div>
-                       <label className="block text-sm font-medium text-gray-300 mb-2">
+                       <label className="block text-xs font-medium mb-1.5" style={{ color: mutedColor }}>
                           选择主题
                        </label>
                        <select
-                         className="input w-full"
+                         className="input w-full text-xs"
+                         style={{ backgroundColor: inputBg, color: fgColor, borderColor }}
                          value={selectedTheme}
                          onChange={(e) => setSelectedTheme(e.target.value)}
                        >
@@ -454,40 +409,39 @@ export function SettingsPanel({
                        </select>
                      </div>
                      
-                     <div className="grid grid-cols-2 gap-4">
+                     <div className="grid grid-cols-3 gap-2">
                        {THEMES.map(theme => (
                          <button
                            key={theme.name}
-                           className={`p-4 rounded-lg border-2 transition-all ${
-                             selectedTheme === theme.name
-                               ? 'border-primary-500 bg-gray-800'
-                               : 'border-gray-700 bg-gray-800/50 hover:border-gray-600'
-                           }`}
+                           className="p-2 rounded border transition-all"
+                           style={{
+                             backgroundColor: selectedTheme === theme.name ? cardBg : inputBg,
+                             borderColor: selectedTheme === theme.name ? accentColor : borderColor,
+                             borderWidth: selectedTheme === theme.name ? 2 : 1,
+                           }}
                            onClick={() => setSelectedTheme(theme.name)}
                          >
-                           <div className="flex items-center space-x-3">
-                             <div
-                               className="w-8 h-8 rounded"
-                               style={{ backgroundColor: theme.background }}
-                             />
-                             <span className="text-sm font-medium text-white">
-                               {theme.name}
-                             </span>
-                           </div>
+                           <div
+                             className="w-full h-4 rounded mb-1"
+                             style={{ backgroundColor: theme.background }}
+                           />
+                           <span className="text-xs" style={{ color: fgColor }}>
+                             {theme.name}
+                           </span>
                          </button>
                        ))}
                      </div>
                    </div>
                  </div>
 
-                 <div className="card p-6">
-                    <h3 className="text-lg font-medium text-white mb-4">性能设置</h3>
+                 <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                    <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>性能设置</h3>
                    
                    <div>
-                     <label className="block text-sm font-medium text-gray-300 mb-2">
+                     <label className="block text-xs font-medium mb-1.5" style={{ color: mutedColor }}>
                         回滚行数
                      </label>
-                     <div className="flex items-center space-x-4">
+                     <div className="flex items-center space-x-3">
                        <input
                          type="range"
                          min="100"
@@ -497,11 +451,11 @@ export function SettingsPanel({
                          onChange={(e) => setScrollback(parseInt(e.target.value))}
                          className="flex-1"
                        />
-                       <span className="text-sm text-gray-300 w-20">
+                       <span className="text-xs w-16" style={{ color: mutedColor }}>
                          {scrollback.toLocaleString()}
                        </span>
                      </div>
-                     <p className="mt-2 text-xs text-gray-500">
+                     <p className="mt-1.5 text-xs" style={{ color: subtleText }}>
                         设置终端可以保留的历史行数，较大的值会占用更多内存
                      </p>
                    </div>
@@ -519,38 +473,40 @@ export function SettingsPanel({
         )}
 
          {activeTab === 'general' && (
-           <div className="p-6">
-             <div className="mb-6">
-                <h2 className="text-2xl font-bold text-white">通用设置</h2>
-                <p className="text-gray-400">应用程序通用设置</p>
+           <div className="p-4">
+             <div className="mb-4">
+                <h2 className="text-base font-semibold" style={{ color: fgColor }}>通用设置</h2>
+                <p className="text-xs" style={{ color: mutedColor }}>应用程序通用设置</p>
              </div>
 
-             <div className="space-y-6">
-               <div className="card p-6">
-                  <h3 className="text-lg font-medium text-white mb-4">外观</h3>
+             <div className="space-y-4">
+               <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                  <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>外观</h3>
                  
-                 <div className="space-y-4">
+                 <div className="space-y-3">
                    <div>
-                     <label className="block text-sm font-medium text-gray-300 mb-2">
+                     <label className="block text-xs font-medium mb-1.5" style={{ color: mutedColor }}>
                         语言
                      </label>
-                     <div className="grid grid-cols-2 gap-2">
+                     <div className="grid grid-cols-2 gap-1.5">
                        <button
-                         className={`px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+                         className="px-3 py-2 rounded text-xs font-medium transition-colors"
+                         style={
                            language === 'zh-CN'
-                             ? 'bg-primary-600 text-white'
-                             : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                         }`}
+                             ? { backgroundColor: accentColor, color: '#fff' }
+                             : { backgroundColor: inputBg, color: mutedColor }
+                         }
                          onClick={() => handleLanguageChange('zh-CN')}
                        >
                          简体中文
                        </button>
                        <button
-                         className={`px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+                         className="px-3 py-2 rounded text-xs font-medium transition-colors"
+                         style={
                            language === 'en'
-                             ? 'bg-primary-600 text-white'
-                             : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                         }`}
+                             ? { backgroundColor: accentColor, color: '#fff' }
+                             : { backgroundColor: inputBg, color: mutedColor }
+                         }
                          onClick={() => handleLanguageChange('en')}
                        >
                          English
@@ -560,16 +516,16 @@ export function SettingsPanel({
                  </div>
                </div>
 
-               <div className="card p-6">
-                  <h3 className="text-lg font-medium text-white mb-4">应用程序</h3>
+               <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                  <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>应用程序</h3>
                  
-                 <div className="space-y-4">
+                 <div className="space-y-3">
                    <div className="flex items-center justify-between">
                      <div>
-                       <label className="block text-sm font-medium text-gray-300">
+                       <label className="block text-xs font-medium" style={{ color: mutedColor }}>
                           开机自启动
                         </label>
-                        <p className="text-sm text-gray-500">系统启动时自动运行应用程序</p>
+                        <p className="text-xs" style={{ color: subtleText }}>系统启动时自动运行应用程序</p>
                      </div>
                      <label className="relative inline-flex items-center cursor-pointer">
                        <input
@@ -578,16 +534,16 @@ export function SettingsPanel({
                          checked={startAtLogin}
                          onChange={(e) => handleToggleStartAtLogin(e.target.checked)}
                        />
-                       <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                       <div className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" style={{ backgroundColor: inputBg }}></div>
                      </label>
                    </div>
                    
                    <div className="flex items-center justify-between">
                      <div>
-                       <label className="block text-sm font-medium text-gray-300">
+                       <label className="block text-xs font-medium" style={{ color: mutedColor }}>
                           自动更新
                         </label>
-                        <p className="text-sm text-gray-500">自动检查并安装更新</p>
+                        <p className="text-xs" style={{ color: subtleText }}>自动检查并安装更新</p>
                      </div>
                      <label className="relative inline-flex items-center cursor-pointer">
                        <input
@@ -596,88 +552,91 @@ export function SettingsPanel({
                          checked={autoCheckUpdates}
                          onChange={(e) => handleToggleAutoUpdates(e.target.checked)}
                        />
-                       <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                       <div className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" style={{ backgroundColor: inputBg }}></div>
                      </label>
                    </div>
                  </div>
                </div>
 
-               <div className="card p-6">
-                  <h3 className="text-lg font-medium text-white mb-4">数据管理</h3>
+               <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                  <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>数据管理</h3>
                  
-                 <div className="space-y-4">
+                 <div className="space-y-3">
                     <div>
-                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                      <label className="block text-xs font-medium mb-1" style={{ color: mutedColor }}>
                         导出配置
                       </label>
-                      <p className="text-sm text-gray-500 mb-3">
+                      <p className="text-xs mb-2" style={{ color: subtleText }}>
                         将主机配置、连接历史等数据导出为JSON文件
                       </p>
-                      <button className="btn btn-secondary" onClick={handleExportConfig}>
+                      <button className="btn btn-secondary text-xs" onClick={handleExportConfig}>
                         导出数据
                       </button>
                     </div>
                     
                     <div>
-                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                      <label className="block text-xs font-medium mb-1" style={{ color: mutedColor }}>
                         导入配置
                       </label>
-                      <p className="text-sm text-gray-500 mb-3">
+                      <p className="text-xs mb-2" style={{ color: subtleText }}>
                         从JSON文件导入主机配置、连接历史等数据
                       </p>
-                      <button className="btn btn-secondary" onClick={handleImportConfig}>
+                      <button className="btn btn-secondary text-xs" onClick={handleImportConfig}>
                         导入数据
                       </button>
                     </div>
                     
                     <div>
-                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                      <label className="block text-xs font-medium mb-1" style={{ color: mutedColor }}>
                         重置数据
                       </label>
-                      <p className="text-sm text-gray-500 mb-3">
+                      <p className="text-xs mb-2" style={{ color: subtleText }}>
                         清除所有主机配置、连接历史等数据，此操作不可恢复
                       </p>
-                      <button className="btn btn-danger" onClick={handleResetData}>
+                      <button className="btn btn-danger text-xs" onClick={handleResetData}>
                         清除所有数据
                       </button>
                     </div>
                  </div>
                </div>
 
-               <div className="card p-6">
-                  <h3 className="text-lg font-medium text-white mb-4">关于</h3>
+               <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+                  <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>关于</h3>
                  
-                 <div className="space-y-3">
-                   <div className="flex items-center space-x-3">
-                     <div className="w-12 h-12 bg-primary-600 rounded-lg flex items-center justify-center">
-                       <span className="text-white font-bold text-xl">S</span>
+                 <div className="space-y-2">
+                   <div className="flex items-center space-x-2">
+                     <div className="w-8 h-8 rounded flex items-center justify-center" style={{ backgroundColor: accentColor }}>
+                       <span className="text-white font-bold text-sm">S</span>
                      </div>
                      <div>
-                        <h4 className="text-lg font-medium text-white">SCTerm</h4>
-                        <p className="text-sm text-gray-400">版本 {appVersion}</p>
+                        <h4 className="text-sm font-medium" style={{ color: fgColor }}>SCTerm</h4>
+                        <p className="text-xs" style={{ color: mutedColor }}>版本 {appVersion}</p>
                      </div>
                    </div>
                    
-                   <p className="text-gray-300">
+                   <p className="text-xs" style={{ color: mutedColor }}>
                       一个现代化的SSH终端管理器，支持多主机连接、终端定制和快捷键配置。
                    </p>
                    
-                   <div className="pt-4 border-t border-gray-700">
-                     <div className="flex space-x-4">
+                   <div className="pt-3 border-t" style={{ borderColor }}>
+                     <div className="flex space-x-3">
                         <button
-                          className="text-sm text-primary-400 hover:text-primary-300"
+                          className="text-xs"
+                          style={{ color: accentColor }}
                           onClick={handleCheckUpdates}
                         >
                           检查更新
                         </button>
                         <button
-                          className="text-sm text-primary-400 hover:text-primary-300"
+                          className="text-xs"
+                          style={{ color: accentColor }}
                           onClick={handleOpenHelp}
                         >
                           用户手册
                         </button>
                         <button
-                          className="text-sm text-primary-400 hover:text-primary-300"
+                          className="text-xs"
+                          style={{ color: accentColor }}
                           onClick={handleReportIssue}
                         >
                           报告问题

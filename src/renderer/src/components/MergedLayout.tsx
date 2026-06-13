@@ -90,7 +90,7 @@ function MergedLayoutComponent({
   const [fileManagerCurrentPath, setFileManagerCurrentPath] = useState<string>('.')
   const [shortcutAction, setShortcutAction] = useState<{
     id: number
-    command: 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find'
+    command: 'terminal:searchHistory'
   } | null>(null)
   // 存储每个连接的当前路径
   const [connectionPaths, setConnectionPaths] = useState<Record<string, string>>({})
@@ -268,64 +268,34 @@ function MergedLayoutComponent({
     [onConnect]
   )
 
-  const formatKeyboardEvent = useCallback((e: KeyboardEvent): string => {
-    const keys: string[] = []
-
-    if (e.metaKey || e.ctrlKey) {
-      keys.push('CmdOrCtrl')
-    }
-
-    if (e.altKey) {
-      keys.push('Alt')
-    }
-
-    if (e.shiftKey) {
-      keys.push('Shift')
-    }
-
-    const normalizedKey =
-      e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key
-
-    if (!['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) {
-      keys.push(normalizedKey)
-    }
-
-    return keys.join('+')
-  }, [])
-
-  const triggerTerminalShortcut = useCallback(
-    (command: 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find') => {
-      setShortcutAction({
-        id: Date.now(),
-        command
-      })
-    },
-    []
-  )
-
-  // 处理键盘快捷键
+  // 处理键盘快捷键（仅固定快捷键，不拦截文本框的Cmd+C/V/A等）
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeElement = document.activeElement
+      if (!activeElement) return
+
+      // 判断是不是普通文本框/输入框（非 xterm 的 textarea）
       const isNormalInputFocused =
-        activeElement &&
-        (activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA')
+        (activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA') &&
+        !activeElement.closest('.xterm') &&
+        !(activeElement as HTMLElement).classList.contains('xterm-helper-textarea')
 
       if (isNormalInputFocused) {
+        // 在普通文本框中只拦截极少量的全局快捷键，其余全部放行（保护Cmd+C/V/A等）
         if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
           e.preventDefault()
           setIsHostManagerOpen((prev) => !prev)
           return
         }
-
         if ((e.ctrlKey || e.metaKey) && e.key === ',') {
           e.preventDefault()
           setIsSettingsOpen(true)
           return
         }
-
         return
       }
+
+      // === 终端/主窗口区域的快捷键 ===
 
       if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
         e.preventDefault()
@@ -345,42 +315,41 @@ function MergedLayoutComponent({
         return
       }
 
-      const matchedShortcut = shortcuts.find((shortcut) => shortcut.key === formatKeyboardEvent(e))
-      if (!matchedShortcut) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+        e.preventDefault()
+        setIsHostManagerOpen(true)
         return
       }
 
-      e.preventDefault()
+      if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
+        e.preventDefault()
+        onCloseTerminalTab(activeTerminalTab)
+        return
+      }
 
-      switch (matchedShortcut.command) {
-        case 'connection:new':
-          setIsHostManagerOpen(true)
-          break
-        case 'tab:close':
-          if (activeTerminalTab) {
-            onCloseTerminalTab(activeTerminalTab)
-          }
-          break
-        case 'tab:next':
-          if (terminalTabs.length > 1) {
-            onNextTerminalTab()
-          }
-          break
-        case 'tab:previous':
-          if (terminalTabs.length > 1) {
-            onPreviousTerminalTab()
-          }
-          break
-        case 'terminal:copy':
-        case 'terminal:paste':
-        case 'terminal:clear':
-        case 'terminal:find':
-          if (activeTerminalTab) {
-            triggerTerminalShortcut(matchedShortcut.command)
-          }
-          break
-        default:
-          break
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f' && getActiveConnection()) {
+        e.preventDefault()
+        setIsFileManagerOpen((prev) => !prev)
+        return
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault()
+        setShortcutAction({
+          id: Date.now(),
+          command: 'terminal:searchHistory'
+        })
+        return
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
+        e.preventDefault()
+        if (e.shiftKey) {
+          onPreviousTerminalTab()
+        } else {
+          onNextTerminalTab()
+        }
+        return
       }
     }
 
@@ -389,13 +358,10 @@ function MergedLayoutComponent({
   }, [
     activeTerminalTab,
     terminalTabs,
-    shortcuts,
-    formatKeyboardEvent,
     onReconnectTerminalTab,
     onCloseTerminalTab,
     onNextTerminalTab,
-    onPreviousTerminalTab,
-    triggerTerminalShortcut
+    onPreviousTerminalTab
   ])
 
   if (isLoading) {

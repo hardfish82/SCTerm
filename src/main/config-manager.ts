@@ -1,38 +1,11 @@
 import Store from 'electron-store'
-import { AppConfig, TerminalConfig, TerminalTheme, ShortcutConfig } from '../shared/types'
-
-const DEFAULT_TERMINAL_THEME: TerminalTheme = {
-  name: 'Default',
-  foreground: '#ffffff',
-  background: '#1e1e1e',
-  cursor: '#ffffff',
-  selection: '#264f78',
-  black: '#000000',
-  red: '#cd3131',
-  green: '#0dbc79',
-  yellow: '#e5e510',
-  blue: '#2472c8',
-  magenta: '#bc3fbc',
-  cyan: '#11a8cd',
-  white: '#e5e5e5',
-  brightBlack: '#666666',
-  brightRed: '#f14c4c',
-  brightGreen: '#23d18b',
-  brightYellow: '#f5f543',
-  brightBlue: '#3b8eea',
-  brightMagenta: '#d670d6',
-  brightCyan: '#29b8db',
-  brightWhite: '#ffffff'
-}
-
-const DEFAULT_TERMINAL_CONFIG: TerminalConfig = {
-  fontSize: 14,
-  fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-  theme: DEFAULT_TERMINAL_THEME,
-  cursorStyle: 'block',
-  cursorBlink: true,
-  scrollback: 10000
-}
+import { AppConfig, TerminalConfig, ShortcutConfig } from '../shared/types'
+import {
+  DEFAULT_TERMINAL_CONFIG,
+  DEFAULT_TERMINAL_THEME,
+  getTerminalThemeByName
+} from '../shared/terminal-themes'
+import { normalizeShortcutKey } from '../shared/shortcut-utils'
 
 const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
   {
@@ -198,19 +171,23 @@ export class ConfigManager {
     return {
       ...DEFAULT_CONFIG,
       ...config,
-      terminal: {
-        ...DEFAULT_TERMINAL_CONFIG,
-        ...(config.terminal || {})
-      },
       shortcuts:
         Array.isArray(config.shortcuts) && config.shortcuts.length > 0
-          ? config.shortcuts
+          ? config.shortcuts.map((shortcut) => ({
+              ...shortcut,
+              key: normalizeShortcutKey(shortcut.key)
+            }))
           : DEFAULT_SHORTCUTS,
       hosts: Array.isArray(config.hosts) ? config.hosts : [],
       recentConnections: Array.isArray(config.recentConnections) ? config.recentConnections : [],
       language: config.language === 'en' ? 'en' : 'zh-CN',
       startAtLogin: Boolean(config.startAtLogin),
-      autoCheckUpdates: config.autoCheckUpdates !== false
+      autoCheckUpdates: config.autoCheckUpdates !== false,
+      terminal: {
+        ...DEFAULT_TERMINAL_CONFIG,
+        ...(config.terminal || {}),
+        theme: getTerminalThemeByName(config.terminal?.theme?.name || DEFAULT_TERMINAL_THEME.name)
+      }
     }
   }
 }

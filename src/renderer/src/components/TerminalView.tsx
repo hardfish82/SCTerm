@@ -6,7 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { ConnectionInstance, TerminalConfig } from '../../../shared/types'
 import '@xterm/xterm/css/xterm.css'
 
-type TerminalShortcutCommand = 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find'
+type TerminalShortcutCommand = 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find' | 'terminal:searchHistory'
 
 interface TerminalViewProps {
   connectionId: string
@@ -35,6 +35,11 @@ function TerminalViewComponent({
   const lastPathCheckTimeRef = useRef<number>(0)
   // 用于缓冲终端输出，直到检测到完整命令
   const stdoutBufferRef = useRef<string>('')
+
+  // 搜索状态
+  const [searchVisible, setSearchVisible] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   const resolvedTerminalConfig: TerminalConfig = terminalConfig || {
     fontSize: 14,
@@ -409,6 +414,18 @@ function TerminalViewComponent({
       case 'terminal:find':
         handleFind()
         break
+      case 'terminal:searchHistory':
+        setSearchVisible((prev) => !prev)
+        setSearchQuery('')
+        // 清除上一次搜索的高亮
+        if (terminalInstanceRef.current && searchAddonRef.current) {
+          try {
+            searchAddonRef.current.findNext('')
+          } catch (_) {
+            // reset search
+          }
+        }
+        break
       default:
         break
     }
@@ -490,10 +507,90 @@ function TerminalViewComponent({
     }
   }
 
+  const handleSearchInput = (query: string) => {
+    setSearchQuery(query)
+    if (searchAddonRef.current) {
+      try {
+        searchAddonRef.current.findNext(query)
+      } catch (_) {
+        // ignore search errors
+      }
+    }
+  }
+
+  const handleSearchClose = () => {
+    setSearchVisible(false)
+    setSearchQuery('')
+    if (searchAddonRef.current) {
+      try {
+        searchAddonRef.current.findNext('')
+      } catch (_) {
+        // reset
+      }
+    }
+    terminalInstanceRef.current?.focus()
+  }
+
+  // auto-focus search input when visible
+  useEffect(() => {
+    if (searchVisible && searchInputRef.current) {
+      searchInputRef.current.focus()
+    }
+  }, [searchVisible])
+
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col relative">
       {/* Terminal Container - Full screen, no status bars */}
       <div ref={terminalRef} className="terminal-container flex-1" />
+
+      {/* Search overlay */}
+      {searchVisible && (
+        <div
+          className="absolute bottom-0 left-0 right-0 z-50 flex items-center px-3 py-2"
+          style={{
+            backgroundColor: resolvedTerminalConfig.theme.background || '#1e1e1e',
+            borderTop: `1px solid ${resolvedTerminalConfig.theme.brightBlack || '#666'}40`,
+          }}
+        >
+          <svg className="w-4 h-4 mr-2 shrink-0" style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', opacity: 0.6 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            ref={searchInputRef}
+            type="text"
+            className="flex-1 bg-transparent border-none outline-none text-xs"
+            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff' }}
+            placeholder="搜索终端历史..."
+            value={searchQuery}
+            onChange={(e) => handleSearchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                handleSearchClose()
+              }
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                // find next match
+                if (searchAddonRef.current && searchQuery) {
+                  try {
+                    searchAddonRef.current.findNext(searchQuery)
+                  } catch (_) {}
+                }
+              }
+            }}
+          />
+          <span className="text-xs ml-2 shrink-0" style={{ color: resolvedTerminalConfig.theme.brightBlack || '#666' }}>
+            Enter:下一个  Esc:关闭
+          </span>
+          <button
+            className="ml-2 text-xs px-2 py-0.5 rounded hover:opacity-80 shrink-0"
+            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', backgroundColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '30' }}
+            onClick={handleSearchClose}
+          >
+            关闭
+          </button>
+        </div>
+      )}
     </div>
   )
 }
