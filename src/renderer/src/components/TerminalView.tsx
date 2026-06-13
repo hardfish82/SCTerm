@@ -3,13 +3,17 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { ConnectionInstance } from '../../../shared/types'
+import { ConnectionInstance, TerminalConfig } from '../../../shared/types'
 import '@xterm/xterm/css/xterm.css'
+
+type TerminalShortcutCommand = 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find'
 
 interface TerminalViewProps {
   connectionId: string
   connection?: ConnectionInstance
   isVisible?: boolean
+  terminalConfig?: TerminalConfig | null
+  shortcutAction?: { id: number; command: TerminalShortcutCommand } | null
   onCurrentPathChange?: (path: string) => void
 }
 
@@ -17,6 +21,8 @@ function TerminalViewComponent({
   connectionId,
   connection,
   isVisible = true,
+  terminalConfig,
+  shortcutAction,
   onCurrentPathChange
 }: TerminalViewProps): React.ReactElement {
   const terminalRef = useRef<HTMLDivElement>(null)
@@ -29,6 +35,37 @@ function TerminalViewComponent({
   const lastPathCheckTimeRef = useRef<number>(0)
   // 用于缓冲终端输出，直到检测到完整命令
   const stdoutBufferRef = useRef<string>('')
+
+  const resolvedTerminalConfig: TerminalConfig = terminalConfig || {
+    fontSize: 14,
+    fontFamily: 'Menlo, Monaco, "Courier New", monospace',
+    theme: {
+      name: 'Default',
+      foreground: '#ffffff',
+      background: '#1e1e1e',
+      cursor: '#ffffff',
+      selection: '#264f78',
+      black: '#000000',
+      red: '#cd3131',
+      green: '#0dbc79',
+      yellow: '#e5e510',
+      blue: '#2472c8',
+      magenta: '#bc3fbc',
+      cyan: '#11a8cd',
+      white: '#e5e5e5',
+      brightBlack: '#666666',
+      brightRed: '#f14c4c',
+      brightGreen: '#23d18b',
+      brightYellow: '#f5f543',
+      brightBlue: '#3b8eea',
+      brightMagenta: '#d670d6',
+      brightCyan: '#29b8db',
+      brightWhite: '#ffffff'
+    },
+    cursorStyle: 'block',
+    cursorBlink: true,
+    scrollback: 10000
+  }
 
   const canMeasureTerminal = (): boolean => {
     const container = terminalRef.current
@@ -58,32 +95,12 @@ function TerminalViewComponent({
     } else {
       // Initialize terminal
       const newTerminal = new Terminal({
-        fontSize: 14,
-        fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-        theme: {
-          foreground: '#ffffff',
-          background: '#1e1e1e',
-          cursor: '#ffffff',
-          black: '#000000',
-          red: '#cd3131',
-          green: '#0dbc79',
-          yellow: '#e5e510',
-          blue: '#2472c8',
-          magenta: '#bc3fbc',
-          cyan: '#11a8cd',
-          white: '#e5e5e5',
-          brightBlack: '#666666',
-          brightRed: '#f14c4c',
-          brightGreen: '#23d18b',
-          brightYellow: '#f5f543',
-          brightBlue: '#3b8eea',
-          brightMagenta: '#d670d6',
-          brightCyan: '#29b8db',
-          brightWhite: '#ffffff'
-        },
-        cursorBlink: true,
-        cursorStyle: 'block',
-        scrollback: 10000,
+        fontSize: resolvedTerminalConfig.fontSize,
+        fontFamily: resolvedTerminalConfig.fontFamily,
+        theme: resolvedTerminalConfig.theme,
+        cursorBlink: resolvedTerminalConfig.cursorBlink,
+        cursorStyle: resolvedTerminalConfig.cursorStyle,
+        scrollback: resolvedTerminalConfig.scrollback,
         convertEol: true,
         disableStdin: false,
         allowTransparency: false,
@@ -346,6 +363,56 @@ function TerminalViewComponent({
       }, 50)
     }
   }, [isVisible, connectionId])
+
+  useEffect(() => {
+    if (!terminalInstanceRef.current) {
+      return
+    }
+
+    try {
+      terminalInstanceRef.current.options.fontSize = resolvedTerminalConfig.fontSize
+      terminalInstanceRef.current.options.fontFamily = resolvedTerminalConfig.fontFamily
+      terminalInstanceRef.current.options.theme = resolvedTerminalConfig.theme
+      terminalInstanceRef.current.options.cursorStyle = resolvedTerminalConfig.cursorStyle
+      terminalInstanceRef.current.options.cursorBlink = resolvedTerminalConfig.cursorBlink
+      terminalInstanceRef.current.options.scrollback = resolvedTerminalConfig.scrollback
+
+      if (fitAddonRef.current && canMeasureTerminal()) {
+        fitAddonRef.current.fit()
+        const { cols, rows } = terminalInstanceRef.current
+        window.electronAPI.resizeTerminal({ connectionId, cols, rows })
+      }
+
+      if (terminalInstanceRef.current.rows > 0) {
+        terminalInstanceRef.current.refresh(0, terminalInstanceRef.current.rows - 1)
+      }
+    } catch (error) {
+      console.error('Failed to apply terminal config:', error)
+    }
+  }, [connectionId, resolvedTerminalConfig])
+
+  useEffect(() => {
+    if (!shortcutAction || !isVisible) {
+      return
+    }
+
+    switch (shortcutAction.command) {
+      case 'terminal:copy':
+        handleCopy()
+        break
+      case 'terminal:paste':
+        void handlePaste()
+        break
+      case 'terminal:clear':
+        handleClear()
+        break
+      case 'terminal:find':
+        handleFind()
+        break
+      default:
+        break
+    }
+  }, [shortcutAction, isVisible])
 
   useEffect(() => {
     const handleResize = () => {

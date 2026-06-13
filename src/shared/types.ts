@@ -93,6 +93,8 @@ export interface AppConfig {
   shortcuts: ShortcutConfig[]
   recentConnections: string[]
   language: 'en' | 'zh-CN'
+  startAtLogin: boolean
+  autoCheckUpdates: boolean
 }
 
 export interface ShortcutConfig {
@@ -189,7 +191,7 @@ export interface SFTPOperationResult {
 
 export interface IPCChannels {
   // Host management
-  'host:create': HostConfig
+  'host:create': Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>
   'host:update': HostConfig
   'host:delete': string
   'host:list': void
@@ -210,6 +212,12 @@ export interface IPCChannels {
   // Config management
   'config:get': void
   'config:update': Partial<AppConfig>
+  'config:export': void
+  'config:import': void
+  'config:reset': void
+  'app:info': void
+  'app:check-for-updates': void
+  'app:open-external': { url: string }
   
   // Events
   'connection:status': { connectionId: string; status: ConnectionInstance['status']; error?: string }
@@ -234,4 +242,16 @@ export interface GetWorkingDirectoryResult {
   success: boolean
   path?: string
   error?: string
+}
+
+export interface ConfigOperationResult {
+  success: boolean
+  error?: string
+  filePath?: string
+  config?: AppConfig
+}
+
+export interface AppInfo {
+  name: string
+  version: string
 }

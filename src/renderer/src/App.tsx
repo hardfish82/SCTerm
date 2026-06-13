@@ -5,8 +5,7 @@ import {
   ConnectionInstance,
   TerminalConfig,
   ShortcutConfig,
-  AppConfig,
-  ResourceMetrics
+  AppConfig
 } from '../../shared/types'
 
 // 定义终端标签页类型
@@ -16,53 +15,6 @@ interface TerminalTab {
   title: string
   hostName: string
   status: ConnectionInstance['status']
-}
-
-declare global {
-  interface Window {
-    electronAPI: {
-      listHosts: () => Promise<HostConfig[]>
-      createHost: (
-        hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>
-      ) => Promise<void>
-      updateHost: (hostData: HostConfig) => Promise<void>
-      deleteHost: (hostId: string) => Promise<void>
-  listConnections: () => Promise<ConnectionInstance[]>
-  createConnection: (data: { hostId: string }) => Promise<ConnectionInstance>
-  connect: (connectionId: string) => Promise<void>
-  disconnect: (connectionId: string) => Promise<void>
-  reconnect: (connectionId: string) => Promise<void>
-  getConfig: () => Promise<AppConfig>
-  updateConfig: (config: Partial<AppConfig>) => Promise<void>
-      onConnectionStatus: (
-        callback: (data: { connectionId: string; status: ConnectionInstance['status'] }) => void
-      ) => () => void
-      writeToTerminal: (data: { connectionId: string; data: string }) => Promise<void>
-      resizeTerminal: (data: { connectionId: string; cols: number; rows: number }) => Promise<void>
-      onTerminalData: (
-        callback: (data: {
-          connectionId: string
-          data: { data: string; type: 'stdout' | 'stderr' }
-        }) => void
-      ) => () => void
-      onResourceMetrics: (
-        callback: (data: { connectionId: string; metrics: ResourceMetrics }) => void
-      ) => () => void
-      
-      // File management APIs
-      listDirectory: (params: { connectionId: string; path?: string }) => Promise<{
-        success: boolean
-        files?: any[]
-        path?: string
-        error?: string
-      }>
-      getWorkingDirectory: (connectionId: string) => Promise<{
-        success: boolean
-        path?: string
-        error?: string
-      }>
-    }
-  }
 }
 
 function AppContent(): React.ReactElement {
@@ -238,6 +190,14 @@ function AppContent(): React.ReactElement {
     }
   }, [terminalTabs, activeTerminalTab])
 
+  const handlePreviousTerminalTab = useCallback(() => {
+    if (terminalTabs.length > 1) {
+      const currentIndex = terminalTabs.findIndex((t) => t.id === activeTerminalTab)
+      const previousIndex = (currentIndex - 1 + terminalTabs.length) % terminalTabs.length
+      setActiveTerminalTab(terminalTabs[previousIndex].id)
+    }
+  }, [terminalTabs, activeTerminalTab])
+
   // 初始化 - 只执行一次
   useEffect(() => {
     console.log('AppContent mounted - initialization')
@@ -245,11 +205,11 @@ function AppContent(): React.ReactElement {
     const init = async () => {
       try {
         // 加载主机列表
-        const hosts = await window.electronAPI.listHosts()
+        const hosts: HostConfig[] = await window.electronAPI.listHosts()
         setHosts(hosts)
 
         // 加载连接列表
-        const connections = await window.electronAPI.listConnections()
+        const connections: ConnectionInstance[] = await window.electronAPI.listConnections()
         setConnections(connections)
 
         // 同步标签页状态
@@ -325,6 +285,7 @@ function AppContent(): React.ReactElement {
       onReconnectTerminalTab={handleReconnectTerminalTab}
       onSwitchTerminalTab={handleSwitchTerminalTab}
       onNextTerminalTab={handleNextTerminalTab}
+      onPreviousTerminalTab={handlePreviousTerminalTab}
       onCreateHost={handleCreateHost}
       onUpdateHost={handleUpdateHost}
       onDeleteHost={handleDeleteHost}

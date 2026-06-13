@@ -98,7 +98,9 @@ const DEFAULT_CONFIG: AppConfig = {
   terminal: DEFAULT_TERMINAL_CONFIG,
   shortcuts: DEFAULT_SHORTCUTS,
   recentConnections: [],
-  language: 'zh-CN'
+  language: 'zh-CN',
+  startAtLogin: false,
+  autoCheckUpdates: true
 }
 
 export class ConfigManager {
@@ -112,12 +114,12 @@ export class ConfigManager {
   }
 
   getConfig(): AppConfig {
-    return this.store.store
+    return this.normalizeConfig(this.store.store)
   }
 
   updateConfig(config: Partial<AppConfig>): void {
     const currentConfig = this.getConfig()
-    const updatedConfig = { ...currentConfig, ...config }
+    const updatedConfig = this.normalizeConfig({ ...currentConfig, ...config })
     
     // 使用异步写入，避免阻塞主线程
     Promise.resolve().then(() => {
@@ -173,8 +175,42 @@ export class ConfigManager {
     this.updateConfig({ language })
   }
 
+  importConfig(config: Partial<AppConfig>): AppConfig {
+    const normalizedConfig = this.normalizeConfig({
+      ...DEFAULT_CONFIG,
+      ...config,
+      terminal: {
+        ...DEFAULT_TERMINAL_CONFIG,
+        ...(config.terminal || {})
+      }
+    })
+
+    this.store.set(normalizedConfig)
+    return normalizedConfig
+  }
+
   resetToDefaults(): void {
     this.store.clear()
     this.store.set(DEFAULT_CONFIG)
+  }
+
+  private normalizeConfig(config: Partial<AppConfig>): AppConfig {
+    return {
+      ...DEFAULT_CONFIG,
+      ...config,
+      terminal: {
+        ...DEFAULT_TERMINAL_CONFIG,
+        ...(config.terminal || {})
+      },
+      shortcuts:
+        Array.isArray(config.shortcuts) && config.shortcuts.length > 0
+          ? config.shortcuts
+          : DEFAULT_SHORTCUTS,
+      hosts: Array.isArray(config.hosts) ? config.hosts : [],
+      recentConnections: Array.isArray(config.recentConnections) ? config.recentConnections : [],
+      language: config.language === 'en' ? 'en' : 'zh-CN',
+      startAtLogin: Boolean(config.startAtLogin),
+      autoCheckUpdates: config.autoCheckUpdates !== false
+    }
   }
 }

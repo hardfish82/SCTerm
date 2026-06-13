@@ -1,4 +1,5 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { readFile, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { HostManager } from './host-manager'
@@ -49,6 +50,16 @@ process.on('unhandledRejection', (reason, promise) => {
 })
 
 let mainWindow: BrowserWindow | null = null
+
+function applySystemPreferences(configManager: ConfigManager): void {
+  const config = configManager.getConfig()
+
+  if (process.platform === 'darwin' || process.platform === 'win32') {
+    app.setLoginItemSettings({
+      openAtLogin: config.startAtLogin
+    })
+  }
+}
 
 function createWindow(): void {
   try {
@@ -177,6 +188,8 @@ app.whenReady().then(() => {
     const connectionManager = new ConnectionManager(hostManager)
     console.log('Managers initialized')
 
+    applySystemPreferences(configManager)
+
     // Setup IPC handlers
     setupIPCHandlers(hostManager, connectionManager, configManager)
     console.log('IPC handlers setup')
@@ -281,7 +294,109 @@ function setupIPCHandlers(
 
   // Config management
   ipcMain.handle('config:get', () => configManager.getConfig())
-  ipcMain.handle('config:update', (_, config) => configManager.updateConfig(config))
+  ipcMain.handle('config:update', (_, config) => {
+    configManager.updateConfig(config)
+
+    if (Object.prototype.hasOwnProperty.call(config, 'startAtLogin')) {
+      applySystemPreferences(configManager)
+    }
+  })
+  ipcMain.handle('config:export', async () => {
+    try {
+      if (!mainWindow) {
+        throw new Error('Main window not available')
+      }
+
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: '导出配置',
+        defaultPath: `scterm-config-${Date.now()}.json`,
+        filters: [{ name: 'JSON Files', extensions: ['json'] }]
+      })
+
+      if (result.canceled || !result.filePath) {
+        return { success: false, error: 'User canceled' }
+      }
+
+      await writeFile(result.filePath, JSON.stringify(configManager.getConfig(), null, 2), 'utf-8')
+
+      return {
+        success: true,
+        filePath: result.filePath
+      }
+    } catch (error) {
+      console.error('Failed to export config:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to export config'
+      }
+    }
+  })
+  ipcMain.handle('config:import', async () => {
+    try {
+      if (!mainWindow) {
+        throw new Error('Main window not available')
+      }
+
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: '导入配置',
+        properties: ['openFile'],
+        filters: [{ name: 'JSON Files', extensions: ['json'] }]
+      })
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: false, error: 'User canceled' }
+      }
+
+      const filePath = result.filePaths[0]
+      const fileContent = await readFile(filePath, 'utf-8')
+      const parsedConfig = JSON.parse(fileContent)
+      const config = configManager.importConfig(parsedConfig)
+      applySystemPreferences(configManager)
+
+      return {
+        success: true,
+        filePath,
+        config
+      }
+    } catch (error) {
+      console.error('Failed to import config:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to import config'
+      }
+    }
+  })
+  ipcMain.handle('config:reset', () => {
+    try {
+      configManager.resetToDefaults()
+      applySystemPreferences(configManager)
+
+      return {
+        success: true,
+        config: configManager.getConfig()
+      }
+    } catch (error) {
+      console.error('Failed to reset config:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to reset config'
+      }
+    }
+  })
+  ipcMain.handle('app:info', () => ({
+    name: app.getName(),
+    version: app.getVersion()
+  }))
+  ipcMain.handle('app:check-for-updates', () => {
+    return {
+      success: false,
+      error: '自动更新服务尚未配置，请通过最新安装包手动升级。'
+    }
+  })
+  ipcMain.handle('app:open-external', async (_, { url }) => {
+    await shell.openExternal(url)
+    return { success: true }
+  })
 
   // SFTP file management
   ipcMain.handle('sftp:has', (_, { connectionId }) => {

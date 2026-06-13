@@ -25,6 +25,7 @@ interface MergedLayoutProps {
   onReconnectTerminalTab: (tabId: string) => void
   onSwitchTerminalTab: (tabId: string) => void
   onNextTerminalTab: () => void
+  onPreviousTerminalTab: () => void
   onCreateHost: (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => void
   onUpdateHost: (hostData: HostConfig) => void
   onDeleteHost: (hostId: string) => void
@@ -56,6 +57,7 @@ function MergedLayoutComponent({
   onReconnectTerminalTab,
   onSwitchTerminalTab,
   onNextTerminalTab,
+  onPreviousTerminalTab,
   onCreateHost,
   onUpdateHost,
   onDeleteHost,
@@ -86,6 +88,10 @@ function MergedLayoutComponent({
   const [isDraggingHostManager, setIsDraggingHostManager] = useState(false)
   const [isDraggingFileManager, setIsDraggingFileManager] = useState(false)
   const [fileManagerCurrentPath, setFileManagerCurrentPath] = useState<string>('.')
+  const [shortcutAction, setShortcutAction] = useState<{
+    id: number
+    command: 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find'
+  } | null>(null)
   // 存储每个连接的当前路径
   const [connectionPaths, setConnectionPaths] = useState<Record<string, string>>({})
   
@@ -249,6 +255,8 @@ function MergedLayoutComponent({
         document.removeEventListener('mouseup', handleMouseUp)
       }
     }
+
+    return undefined
   }, [isDraggingHostManager, isDraggingFileManager, stopDragging])
 
   // 处理连接主机
@@ -260,77 +268,120 @@ function MergedLayoutComponent({
     [onConnect]
   )
 
+  const formatKeyboardEvent = useCallback((e: KeyboardEvent): string => {
+    const keys: string[] = []
+
+    if (e.metaKey || e.ctrlKey) {
+      keys.push('CmdOrCtrl')
+    }
+
+    if (e.altKey) {
+      keys.push('Alt')
+    }
+
+    if (e.shiftKey) {
+      keys.push('Shift')
+    }
+
+    const normalizedKey =
+      e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key
+
+    if (!['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) {
+      keys.push(normalizedKey)
+    }
+
+    return keys.join('+')
+  }, [])
+
+  const triggerTerminalShortcut = useCallback(
+    (command: 'terminal:copy' | 'terminal:paste' | 'terminal:clear' | 'terminal:find') => {
+      setShortcutAction({
+        id: Date.now(),
+        command
+      })
+    },
+    []
+  )
+
   // 处理键盘快捷键
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-    // 检查焦点是否在普通输入元素上
-    const activeElement = document.activeElement
-    const isNormalInputFocused = activeElement && 
-      (activeElement.tagName === 'INPUT' || 
-       activeElement.tagName === 'TEXTAREA')
+      const activeElement = document.activeElement
+      const isNormalInputFocused =
+        activeElement &&
+        (activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA')
 
-    // 如果是普通输入元素（文本输入框、文本域），跳过某些快捷键
-    if (isNormalInputFocused) {
-      // 对于普通输入元素，只允许一些特殊的快捷键
+      if (isNormalInputFocused) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
+          e.preventDefault()
+          setIsHostManagerOpen((prev) => !prev)
+          return
+        }
+
+        if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+          e.preventDefault()
+          setIsSettingsOpen(true)
+          return
+        }
+
+        return
+      }
+
       if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
         e.preventDefault()
         setIsHostManagerOpen((prev) => !prev)
         return
       }
-      
+
       if ((e.ctrlKey || e.metaKey) && e.key === ',') {
         e.preventDefault()
         setIsSettingsOpen(true)
         return
       }
-      
-      // 其他快捷键在普通输入有焦点时跳过
-      return
-    }
 
-    // 如果焦点在终端上，允许所有的快捷键
-    const isTerminalFocused = activeElement && 
-      (activeElement.classList.contains('xterm') ||
-       activeElement.closest('.terminal-container'))
-    
-    // 全局快捷键，无论焦点在哪里都应生效
-    // Ctrl/Cmd + H: 切换主机管理器
-    if ((e.ctrlKey || e.metaKey) && e.key === 'h') {
-      e.preventDefault()
-      setIsHostManagerOpen((prev) => !prev)
-    }
-
-    // Ctrl/Cmd + ,: 打开设置
-    if ((e.ctrlKey || e.metaKey) && e.key === ',') {
-      e.preventDefault()
-      setIsSettingsOpen(true)
-    }
-
-    // Ctrl/Cmd + R: 重新连接当前终端
-    if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTerminalTab) {
-      e.preventDefault()
-      onReconnectTerminalTab(activeTerminalTab)
-    }
-
-    // Ctrl/Cmd + W: 关闭当前终端标签页
-    if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
-      e.preventDefault()
-      onCloseTerminalTab(activeTerminalTab)
-    }
-
-    // Ctrl/Cmd + Tab: 切换终端标签页
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Tab' && terminalTabs.length > 1) {
-      e.preventDefault()
-      onNextTerminalTab()
-    }
-
-    // Ctrl/Cmd + F: 切换文件管理器
-    if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-      e.preventDefault()
-      if (getActiveConnection()) {
-        setIsFileManagerOpen((prev) => !prev)
+      if ((e.ctrlKey || e.metaKey) && e.key === 'r' && activeTerminalTab) {
+        e.preventDefault()
+        onReconnectTerminalTab(activeTerminalTab)
+        return
       }
-    }
+
+      const matchedShortcut = shortcuts.find((shortcut) => shortcut.key === formatKeyboardEvent(e))
+      if (!matchedShortcut) {
+        return
+      }
+
+      e.preventDefault()
+
+      switch (matchedShortcut.command) {
+        case 'connection:new':
+          setIsHostManagerOpen(true)
+          break
+        case 'tab:close':
+          if (activeTerminalTab) {
+            onCloseTerminalTab(activeTerminalTab)
+          }
+          break
+        case 'tab:next':
+          if (terminalTabs.length > 1) {
+            onNextTerminalTab()
+          }
+          break
+        case 'tab:previous':
+          if (terminalTabs.length > 1) {
+            onPreviousTerminalTab()
+          }
+          break
+        case 'terminal:copy':
+        case 'terminal:paste':
+        case 'terminal:clear':
+        case 'terminal:find':
+          if (activeTerminalTab) {
+            triggerTerminalShortcut(matchedShortcut.command)
+          }
+          break
+        default:
+          break
+      }
     }
 
     window.addEventListener('keydown', handleKeyDown)
@@ -338,9 +389,13 @@ function MergedLayoutComponent({
   }, [
     activeTerminalTab,
     terminalTabs,
+    shortcuts,
+    formatKeyboardEvent,
     onReconnectTerminalTab,
     onCloseTerminalTab,
-    onNextTerminalTab
+    onNextTerminalTab,
+    onPreviousTerminalTab,
+    triggerTerminalShortcut
   ])
 
   if (isLoading) {
@@ -494,6 +549,8 @@ function MergedLayoutComponent({
                       connectionId={tab.connectionId}
                       connection={connections.find((c) => c.id === tab.connectionId)}
                       isVisible={activeTerminalTab === tab.id}
+                      terminalConfig={terminalConfig}
+                      shortcutAction={shortcutAction}
                       onCurrentPathChange={(path) => {
                         console.log('[MergedLayout] TerminalView onCurrentPathChange callback called:', {
                           connectionId: tab.connectionId,

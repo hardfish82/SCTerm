@@ -47,6 +47,18 @@ const electronAPI = {
   
   updateConfig: (config: IPCChannels['config:update']) => 
     ipcRenderer.invoke('config:update', config),
+
+  exportConfig: () => ipcRenderer.invoke('config:export'),
+
+  importConfig: () => ipcRenderer.invoke('config:import'),
+
+  resetConfig: () => ipcRenderer.invoke('config:reset'),
+
+  getAppInfo: () => ipcRenderer.invoke('app:info'),
+
+  checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
+
+  openExternal: (url: string) => ipcRenderer.invoke('app:open-external', { url }),
   
   // Events
   onConnectionStatus: (callback: (data: IPCChannels['connection:status']) => void) => {

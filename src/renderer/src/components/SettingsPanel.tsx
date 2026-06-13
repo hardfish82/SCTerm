@@ -122,6 +122,10 @@ export function SettingsPanel({
   const [cursorBlink, setCursorBlink] = useState(terminalConfig.cursorBlink)
   const [scrollback, setScrollback] = useState(terminalConfig.scrollback)
   const [language, setLanguage] = useState<'zh-CN' | 'en'>(appConfig.language || 'zh-CN')
+  const [startAtLogin, setStartAtLogin] = useState(appConfig.startAtLogin)
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState(appConfig.autoCheckUpdates)
+  const [appVersion, setAppVersion] = useState('1.0.0')
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
   useEffect(() => {
     setFontSize(terminalConfig.fontSize)
@@ -131,6 +135,28 @@ export function SettingsPanel({
     setCursorBlink(terminalConfig.cursorBlink)
     setScrollback(terminalConfig.scrollback)
   }, [terminalConfig])
+
+  useEffect(() => {
+    setLanguage(appConfig.language || 'zh-CN')
+    setStartAtLogin(appConfig.startAtLogin)
+    setAutoCheckUpdates(appConfig.autoCheckUpdates)
+  }, [appConfig])
+
+  useEffect(() => {
+    window.electronAPI
+      .getAppInfo()
+      .then((info) => setAppVersion(info.version))
+      .catch((error) => {
+        console.error('Failed to load app info:', error)
+      })
+  }, [])
+
+  const showStatus = (message: string) => {
+    setStatusMessage(message)
+    window.setTimeout(() => {
+      setStatusMessage((currentMessage) => (currentMessage === message ? null : currentMessage))
+    }, 3000)
+  }
 
   const handleSaveTerminalSettings = () => {
     const theme = THEMES.find(t => t.name === selectedTheme) || THEMES[0]
@@ -148,6 +174,18 @@ export function SettingsPanel({
   const handleLanguageChange = (newLanguage: 'zh-CN' | 'en') => {
     setLanguage(newLanguage)
     onUpdateAppConfig({ language: newLanguage })
+  }
+
+  const handleToggleStartAtLogin = (checked: boolean) => {
+    setStartAtLogin(checked)
+    onUpdateAppConfig({ startAtLogin: checked })
+    showStatus(checked ? '已启用开机自启动' : '已关闭开机自启动')
+  }
+
+  const handleToggleAutoUpdates = (checked: boolean) => {
+    setAutoCheckUpdates(checked)
+    onUpdateAppConfig({ autoCheckUpdates: checked })
+    showStatus(checked ? '已启用自动更新检查' : '已关闭自动更新检查')
   }
 
   const handleResetTerminalSettings = () => {
@@ -168,6 +206,66 @@ export function SettingsPanel({
       cursorBlink: true,
       scrollback: 10000
     })
+  }
+
+  const handleExportConfig = async () => {
+    const result = await window.electronAPI.exportConfig()
+    if (result.success) {
+      showStatus(`配置已导出到 ${result.filePath}`)
+      return
+    }
+
+    if (result.error !== 'User canceled') {
+      showStatus(`导出失败: ${result.error}`)
+    }
+  }
+
+  const handleImportConfig = async () => {
+    const result = await window.electronAPI.importConfig()
+    if (result.success) {
+      showStatus('配置已导入，应用将重新加载')
+      window.setTimeout(() => window.location.reload(), 500)
+      return
+    }
+
+    if (result.error !== 'User canceled') {
+      showStatus(`导入失败: ${result.error}`)
+    }
+  }
+
+  const handleResetData = async () => {
+    const confirmed = window.confirm('这将清除所有主机配置、快捷键和应用设置，确定继续吗？')
+    if (!confirmed) {
+      return
+    }
+
+    const result = await window.electronAPI.resetConfig()
+    if (result.success) {
+      showStatus('数据已重置，应用将重新加载')
+      window.setTimeout(() => window.location.reload(), 500)
+      return
+    }
+
+    showStatus(`重置失败: ${result.error}`)
+  }
+
+  const handleCheckUpdates = async () => {
+    const result = await window.electronAPI.checkForUpdates()
+    showStatus(result.error || '当前已是最新版本')
+  }
+
+  const handleOpenHelp = async () => {
+    await navigator.clipboard.writeText(
+      'SCTerm 使用提示:\n1. 使用设置页可配置终端外观、快捷键和应用行为。\n2. 可通过“导出配置/导入配置”迁移主机与偏好设置。\n3. 终端标签支持在设置中自定义快捷键。'
+    )
+    showStatus('使用说明已复制到剪贴板')
+  }
+
+  const handleReportIssue = async () => {
+    await navigator.clipboard.writeText(
+      `SCTerm ${appVersion}\nLanguage: ${language}\nUserAgent: ${navigator.userAgent}`
+    )
+    showStatus('诊断信息已复制到剪贴板，可粘贴到问题反馈中')
   }
 
   return (
@@ -213,6 +311,13 @@ export function SettingsPanel({
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
+        {statusMessage && (
+          <div className="px-6 pt-6">
+            <div className="rounded-lg border border-primary-500/40 bg-primary-500/10 px-4 py-3 text-sm text-primary-100">
+              {statusMessage}
+            </div>
+          </div>
+        )}
         {activeTab === 'terminal' && (
           <div className="p-6">
              <div className="flex items-center justify-between mb-6">
@@ -470,7 +575,8 @@ export function SettingsPanel({
                        <input
                          type="checkbox"
                          className="sr-only peer"
-                         defaultChecked={false}
+                         checked={startAtLogin}
+                         onChange={(e) => handleToggleStartAtLogin(e.target.checked)}
                        />
                        <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
                      </label>
@@ -487,7 +593,8 @@ export function SettingsPanel({
                        <input
                          type="checkbox"
                          className="sr-only peer"
-                         defaultChecked={true}
+                         checked={autoCheckUpdates}
+                         onChange={(e) => handleToggleAutoUpdates(e.target.checked)}
                        />
                        <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
                      </label>
@@ -506,7 +613,7 @@ export function SettingsPanel({
                       <p className="text-sm text-gray-500 mb-3">
                         将主机配置、连接历史等数据导出为JSON文件
                       </p>
-                      <button className="btn btn-secondary">
+                      <button className="btn btn-secondary" onClick={handleExportConfig}>
                         导出数据
                       </button>
                     </div>
@@ -518,7 +625,7 @@ export function SettingsPanel({
                       <p className="text-sm text-gray-500 mb-3">
                         从JSON文件导入主机配置、连接历史等数据
                       </p>
-                      <button className="btn btn-secondary">
+                      <button className="btn btn-secondary" onClick={handleImportConfig}>
                         导入数据
                       </button>
                     </div>
@@ -530,7 +637,7 @@ export function SettingsPanel({
                       <p className="text-sm text-gray-500 mb-3">
                         清除所有主机配置、连接历史等数据，此操作不可恢复
                       </p>
-                      <button className="btn btn-danger">
+                      <button className="btn btn-danger" onClick={handleResetData}>
                         清除所有数据
                       </button>
                     </div>
@@ -547,7 +654,7 @@ export function SettingsPanel({
                      </div>
                      <div>
                         <h4 className="text-lg font-medium text-white">SCTerm</h4>
-                        <p className="text-sm text-gray-400">版本 1.0.0</p>
+                        <p className="text-sm text-gray-400">版本 {appVersion}</p>
                      </div>
                    </div>
                    
@@ -557,13 +664,22 @@ export function SettingsPanel({
                    
                    <div className="pt-4 border-t border-gray-700">
                      <div className="flex space-x-4">
-                       <button className="text-sm text-primary-400 hover:text-primary-300">
+                        <button
+                          className="text-sm text-primary-400 hover:text-primary-300"
+                          onClick={handleCheckUpdates}
+                        >
                           检查更新
                         </button>
-                        <button className="text-sm text-primary-400 hover:text-primary-300">
+                        <button
+                          className="text-sm text-primary-400 hover:text-primary-300"
+                          onClick={handleOpenHelp}
+                        >
                           用户手册
                         </button>
-                        <button className="text-sm text-primary-400 hover:text-primary-300">
+                        <button
+                          className="text-sm text-primary-400 hover:text-primary-300"
+                          onClick={handleReportIssue}
+                        >
                           报告问题
                         </button>
                      </div>

@@ -19,15 +19,20 @@ export function ShortcutManager({ shortcuts, onUpdateShortcuts }: ShortcutManage
       e.stopPropagation()
 
       const keys: string[] = []
-      
-      if (e.ctrlKey) keys.push('Ctrl')
-      if (e.metaKey) keys.push('Cmd')
+
+      if (e.key === 'Escape') {
+        handleCancelEdit()
+        return
+      }
+
+      if (e.ctrlKey || e.metaKey) keys.push('CmdOrCtrl')
       if (e.altKey) keys.push('Alt')
       if (e.shiftKey) keys.push('Shift')
       
       // Add the actual key (avoid adding modifier keys twice)
       if (!['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) {
-        const key = e.key.length === 1 ? e.key.toUpperCase() : e.key
+        const key =
+          e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key
         keys.push(key)
       }
 
@@ -55,6 +60,15 @@ export function ShortcutManager({ shortcuts, onUpdateShortcuts }: ShortcutManage
 
   const handleSaveShortcut = () => {
     if (!editingId || !editKey) return
+
+    const isDuplicate = shortcuts.some(
+      (shortcut) => shortcut.id !== editingId && shortcut.key === editKey
+    )
+
+    if (isDuplicate) {
+      alert('该快捷键已被其他操作使用，请更换组合键。')
+      return
+    }
 
     const updatedShortcuts = shortcuts.map(shortcut =>
       shortcut.id === editingId ? { ...shortcut, key: editKey } : shortcut
