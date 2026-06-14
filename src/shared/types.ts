@@ -69,6 +69,7 @@ export interface TerminalTheme {
   background: string
   cursor: string
   selection: string
+  selectionForeground?: string
   black: string
   red: string
   green: string

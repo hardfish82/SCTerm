@@ -87,26 +87,27 @@ function TerminalViewComponent({
     fontFamily: 'Menlo, Monaco, "Courier New", monospace',
     theme: {
       name: 'Default',
-      foreground: '#ffffff',
-      background: '#1e1e1e',
-      cursor: '#ffffff',
-      selection: '#264f78',
-      black: '#000000',
-      red: '#cd3131',
-      green: '#0dbc79',
-      yellow: '#e5e510',
-      blue: '#2472c8',
-      magenta: '#bc3fbc',
-      cyan: '#11a8cd',
-      white: '#e5e5e5',
-      brightBlack: '#666666',
-      brightRed: '#f14c4c',
-      brightGreen: '#23d18b',
-      brightYellow: '#f5f543',
-      brightBlue: '#3b8eea',
-      brightMagenta: '#d670d6',
-      brightCyan: '#29b8db',
-      brightWhite: '#ffffff'
+      foreground: '#657b83',
+      background: '#fdf6e3',
+      cursor: '#657b83',
+      selection: '#93a1a1',
+      selectionForeground: '#fdf6e3',
+      black: '#073642',
+      red: '#dc322f',
+      green: '#859900',
+      yellow: '#b58900',
+      blue: '#268bd2',
+      magenta: '#d33682',
+      cyan: '#2aa198',
+      white: '#eee8d5',
+      brightBlack: '#002b36',
+      brightRed: '#cb4b16',
+      brightGreen: '#586e75',
+      brightYellow: '#657b83',
+      brightBlue: '#839496',
+      brightMagenta: '#6c71c4',
+      brightCyan: '#93a1a1',
+      brightWhite: '#fdf6e3'
     },
     cursorStyle: 'block',
     cursorBlink: true,
@@ -140,10 +141,15 @@ function TerminalViewComponent({
       shouldInitialize = false
     } else {
       // Initialize terminal
+      const xtermTheme = {
+        ...resolvedTerminalConfig.theme,
+        selectionBackground: resolvedTerminalConfig.theme.selection,
+        selectionForeground: resolvedTerminalConfig.theme.selectionForeground
+      }
       const newTerminal = new Terminal({
         fontSize: resolvedTerminalConfig.fontSize,
         fontFamily: resolvedTerminalConfig.fontFamily,
-        theme: resolvedTerminalConfig.theme,
+        theme: xtermTheme,
         cursorBlink: resolvedTerminalConfig.cursorBlink,
         cursorStyle: resolvedTerminalConfig.cursorStyle,
         scrollback: resolvedTerminalConfig.scrollback,
@@ -418,7 +424,11 @@ function TerminalViewComponent({
     try {
       terminalInstanceRef.current.options.fontSize = resolvedTerminalConfig.fontSize
       terminalInstanceRef.current.options.fontFamily = resolvedTerminalConfig.fontFamily
-      terminalInstanceRef.current.options.theme = resolvedTerminalConfig.theme
+      terminalInstanceRef.current.options.theme = {
+        ...resolvedTerminalConfig.theme,
+        selectionBackground: resolvedTerminalConfig.theme.selection,
+        selectionForeground: resolvedTerminalConfig.theme.selectionForeground
+      }
       terminalInstanceRef.current.options.cursorStyle = resolvedTerminalConfig.cursorStyle
       terminalInstanceRef.current.options.cursorBlink = resolvedTerminalConfig.cursorBlink
       terminalInstanceRef.current.options.scrollback = resolvedTerminalConfig.scrollback

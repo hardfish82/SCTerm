@@ -365,7 +365,7 @@ function MergedLayoutComponent({
   // 从终端主题计算全局 UI 配色
   const tc: ThemeColors = useMemo(() => {
     const theme = terminalConfig?.theme
-    if (!theme) return getThemeColors({ name:'Default',foreground:'#fff',background:'#1e1e1e',cursor:'#fff',selection:'#264f78',black:'#000',red:'#cd3131',green:'#0dbc79',yellow:'#e5e510',blue:'#2472c8',magenta:'#bc3fbc',cyan:'#11a8cd',white:'#e5e5e5',brightBlack:'#666',brightRed:'#f14c4c',brightGreen:'#23d18b',brightYellow:'#f5f543',brightBlue:'#3b8eea',brightMagenta:'#d670d6',brightCyan:'#29b8db',brightWhite:'#fff' })
+    if (!theme) return getThemeColors({ name:'Default',foreground:'#657b83',background:'#fdf6e3',cursor:'#657b83',selection:'#93a1a1',selectionForeground:'#fdf6e3',black:'#073642',red:'#dc322f',green:'#859900',yellow:'#b58900',blue:'#268bd2',magenta:'#d33682',cyan:'#2aa198',white:'#eee8d5',brightBlack:'#002b36',brightRed:'#cb4b16',brightGreen:'#586e75',brightYellow:'#657b83',brightBlue:'#839496',brightMagenta:'#6c71c4',brightCyan:'#93a1a1',brightWhite:'#fdf6e3' })
     return getThemeColors(theme)
   }, [terminalConfig?.theme])
 
