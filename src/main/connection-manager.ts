@@ -1200,8 +1200,8 @@ export class ConnectionManager extends EventEmitter {
         "free -m | grep 'Mem:' | awk '{print $2, $3, $4}' 2>/dev/null || echo '0 0 0'",
         // 磁盘信息 - Linux df -h 输出: Filesystem Size Used Avail Use% Mounted
         "df -h / | tail -1 | awk '{print \$2, \$3, \$5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
-        // 网络信息 - 排除虚拟网络接口，只获取物理网卡
-        "(cat /proc/net/dev 2>/dev/null | sed 's/:/ /g' | awk '$1 !~ /^(lo|veth|br|docker|flannel)/ && $1 !~ /Inter-|face/ {print $2, $10; exit}') || echo '0 0'"
+        // 网络信息 - 通过 /sys/class/net/<iface>/device 识别物理网卡，汇总所有物理接口的收发字节
+        "(for iface in $(ls /sys/class/net/ 2>/dev/null); do [ -e /sys/class/net/$iface/device ] && echo $(cat /sys/class/net/$iface/statistics/rx_bytes) $(cat /sys/class/net/$iface/statistics/tx_bytes); done | awk '{rx+=$1; tx+=$2} END {print rx+0, tx+0}') 2>/dev/null || echo '0 0'"
       ]
     }
 
@@ -1355,7 +1355,7 @@ export class ConnectionManager extends EventEmitter {
         downloadSpeed: Math.max(0, downloadSpeed),
         uploadTotal: txBytes / 1024, // KB
         downloadTotal: rxBytes / 1024, // KB
-        interface: isMac ? 'en0' : 'eth0'
+        interface: isMac ? 'en0' : 'all'
       },
       timestamp
     }
