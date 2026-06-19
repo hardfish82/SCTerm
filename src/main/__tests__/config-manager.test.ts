@@ -86,7 +86,7 @@ describe('ConfigManager', () => {
     it('should return default shortcuts', () => {
       const shortcuts = configManager.getShortcuts()
 
-      expect(shortcuts).toHaveLength(8)
+      expect(shortcuts).toHaveLength(7)
       expect(shortcuts[0]).toMatchObject({
         id: 'new-connection',
         name: 'New Connection',
@@ -180,7 +180,7 @@ describe('ConfigManager', () => {
 
       expect(config.hosts).toHaveLength(0)
       expect(config.recentConnections).toHaveLength(0)
-      expect(config.shortcuts).toHaveLength(8) // Default shortcuts
+      expect(config.shortcuts).toHaveLength(7) // Default shortcuts
     })
   })
 })

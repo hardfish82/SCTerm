@@ -88,7 +88,7 @@ function MergedLayoutComponent({
   const [fileManagerCurrentPath, setFileManagerCurrentPath] = useState<string>('.')
   const [shortcutAction, setShortcutAction] = useState<{
     id: number
-    command: 'terminal:searchHistory'
+    command: 'terminal:searchHistory' | 'terminal:searchContent'
   } | null>(null)
   // 存储每个连接的当前路径
   const [connectionPaths, setConnectionPaths] = useState<Record<string, string>>({})
@@ -319,15 +319,12 @@ function MergedLayoutComponent({
         return
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.key === 'w' && activeTerminalTab) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'f' && activeTerminalTab) {
         e.preventDefault()
-        onCloseTerminalTab(activeTerminalTab)
-        return
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.key === 'f' && getActiveConnection()) {
-        e.preventDefault()
-        setIsFileManagerOpen((prev) => !prev)
+        setShortcutAction({
+          id: Date.now(),
+          command: 'terminal:searchContent'
+        })
         return
       }
 

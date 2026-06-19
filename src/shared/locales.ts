@@ -172,12 +172,15 @@ const zhCN = {
   },
   search: {
     placeholder: '搜索终端历史命令...',
+    contentPlaceholder: '搜索终端内容...',
     fetching: '正在获取命令历史...',
     noCommands: '未找到历史命令',
     noMatch: '没有匹配的命令',
     hint: '↑↓ 导航  ·  Enter 执行  ·  Esc 关闭',
     close: '关闭',
     commands: '条命令',
+    prevMatch: '上一个',
+    nextMatch: '下一个',
   },
   resourceMonitor: {
     cpu: 'CPU',
@@ -362,12 +365,15 @@ export const LOCALE_MAP: Record<Locale, typeof zhCN> = {
     },
     search: {
       placeholder: 'Search terminal command history...',
+      contentPlaceholder: 'Search terminal content...',
       fetching: 'Fetching command history...',
       noCommands: 'No command history found',
       noMatch: 'No matching commands',
       hint: '↑↓ Navigate  ·  Enter Execute  ·  Esc Close',
       close: 'Close',
       commands: 'commands',
+      prevMatch: 'Previous',
+      nextMatch: 'Next',
     },
     resourceMonitor: {
       cpu: 'CPU',

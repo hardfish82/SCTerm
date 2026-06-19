@@ -16,13 +16,6 @@ const DEFAULT_SHORTCUTS: ShortcutConfig[] = [
     description: 'Create a new SSH connection'
   },
   {
-    id: 'close-tab',
-    name: 'Close Tab',
-    key: 'CmdOrCtrl+W',
-    command: 'tab:close',
-    description: 'Close current terminal tab'
-  },
-  {
     id: 'next-tab',
     name: 'Next Tab',
     key: 'CmdOrCtrl+Tab',

@@ -7,7 +7,7 @@ import { ConnectionInstance, TerminalConfig } from '../../../shared/types'
 import { useLocale } from '../LocaleContext'
 import '@xterm/xterm/css/xterm.css'
 
-type TerminalShortcutCommand = 'terminal:searchHistory'
+type TerminalShortcutCommand = 'terminal:searchHistory' | 'terminal:searchContent'
 
 interface TerminalViewProps {
   connectionId: string
@@ -48,28 +48,54 @@ function TerminalViewComponent({
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
+  // 终端内容搜索状态
+  const [contentSearchVisible, setContentSearchVisible] = useState(false)
+  const [contentSearchQuery, setContentSearchQuery] = useState('')
+  const contentSearchInputRef = useRef<HTMLInputElement>(null)
+
   // 通过远程 SSH 执行 history 命令获取命令历史
   const fetchHistoryCommands = useCallback(async () => {
     setIsLoadingHistory(true)
     try {
       const result = await window.electronAPI.execCommand({
         connectionId,
-        command: 'cat ~/.bash_history ~/.zsh_history ~/.sh_history ~/.history 2>/dev/null | grep -v "^#" | grep -v "^history" | tail -n 2000'
+        // 从 bash/zsh 历史文件提取 "时间戳\t命令"，按时间排序后取最近 5000 条
+        command: `(awk '/^#[0-9]+$/{ts=substr($0,2);next}{if($0!=""&&$0!="history"){print(ts?ts:"0")"\\t"$0;ts=""}}' ~/.bash_history 2>/dev/null;awk '/^: [0-9]+:[0-9]+;/{ts=$0;sub(/^: /,"",ts);sub(/:[0-9]+;.*/,"",ts);cmd=$0;sub(/^: [0-9]+:[0-9]+;/,"",cmd);if(cmd!=""&&cmd!="history")print ts"\\t"cmd;next}{if($0!=""&&$0!="history")print"0\\t"$0}' ~/.zsh_history 2>/dev/null)|sort -k1,1n|tail -5000`
       })
       if (result.success && result.output) {
         const lines = (result.output as string)
           .split('\n')
           .map((line: string) => line.trim())
           .filter((line: string) => line.length > 1)
-        // 去重（保留最近出现的，逆序排列：最新在前）
-        const seen = new Set<string>()
-        const uniqueCommands: string[] = []
-        for (let i = lines.length - 1; i >= 0; i--) {
-          if (!seen.has(lines[i])) {
-            seen.add(lines[i])
-            uniqueCommands.push(lines[i])
+
+        // 解析 "时间戳\t命令" 格式，记录行号用于排序
+        const entries: Array<{ ts: number; idx: number; cmd: string }> = []
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i]
+          const tabIdx = line.indexOf('\t')
+          if (tabIdx > -1) {
+            const ts = parseInt(line.substring(0, tabIdx)) || 0
+            const cmd = line.substring(tabIdx + 1).trim()
+            if (cmd) entries.push({ ts, idx: i, cmd })
+          } else {
+            if (line) entries.push({ ts: 0, idx: i, cmd: line })
           }
         }
+
+        // 去重：同一命令只保留时间戳最大（最新）的那条，同时记录行号
+        const cmdMap = new Map<string, { ts: number; idx: number }>()
+        for (const entry of entries) {
+          const existing = cmdMap.get(entry.cmd)
+          if (!existing || entry.ts > existing.ts || (entry.ts === existing.ts && entry.idx > existing.idx)) {
+            cmdMap.set(entry.cmd, { ts: entry.ts, idx: entry.idx })
+          }
+        }
+
+        // 按时间戳倒序排列（最新在前），时间戳相同时按行号倒序（文件越靠后 = 越新）
+        const uniqueCommands = Array.from(cmdMap.entries())
+          .sort((a, b) => b[1].ts - a[1].ts || b[1].idx - a[1].idx)
+          .map(([cmd]) => cmd)
+
         setHistoryCommands(uniqueCommands)
       } else {
         setHistoryCommands([])
@@ -451,11 +477,17 @@ function TerminalViewComponent({
       return
     }
 
-    // 打开命令历史搜索
-    setSearchVisible(true)
-    setSearchQuery('')
-    setSelectedIndex(-1)
-    fetchHistoryCommands()
+    if (shortcutAction.command === 'terminal:searchHistory') {
+      // 打开命令历史搜索
+      setSearchVisible(true)
+      setSearchQuery('')
+      setSelectedIndex(-1)
+      fetchHistoryCommands()
+    } else if (shortcutAction.command === 'terminal:searchContent') {
+      // 打开终端内容搜索
+      setContentSearchVisible(true)
+      setContentSearchQuery('')
+    }
     onShortcutActionConsumed?.()
   }, [shortcutAction, isVisible, fetchHistoryCommands, onShortcutActionConsumed])
 
@@ -496,8 +528,8 @@ function TerminalViewComponent({
         ? selectedIndex
         : (filteredCommands.length > 0 ? 0 : -1)
     if (idx >= 0) {
-      // 通过 SSH 通道写入终端，shell 才能正确记录和执行
-      window.electronAPI.writeToTerminal({ connectionId, data: filteredCommands[idx] + '\r' })
+      // 先清空当前输入行（Ctrl+A 到行首 + Ctrl+K 删到行尾），再写入选中的命令
+      window.electronAPI.writeToTerminal({ connectionId, data: '\x01\x0b' + filteredCommands[idx] + '\r' })
     }
     handleSearchClose()
   }
@@ -510,6 +542,26 @@ function TerminalViewComponent({
     terminalInstanceRef.current?.focus()
   }
 
+  // 终端内容搜索
+  const handleContentSearchClose = () => {
+    setContentSearchVisible(false)
+    setContentSearchQuery('')
+    searchAddonRef.current?.clearDecorations()
+    terminalInstanceRef.current?.focus()
+  }
+
+  const handleContentSearchNext = (query: string) => {
+    if (query && searchAddonRef.current) {
+      searchAddonRef.current.findNext(query, { incremental: true })
+    }
+  }
+
+  const handleContentSearchPrev = (query: string) => {
+    if (query && searchAddonRef.current) {
+      searchAddonRef.current.findPrevious(query)
+    }
+  }
+
   // auto-focus and reset when visible
   useEffect(() => {
     if (searchVisible) {
@@ -518,16 +570,92 @@ function TerminalViewComponent({
     }
   }, [searchVisible])
 
+  useEffect(() => {
+    if (contentSearchVisible) {
+      setTimeout(() => contentSearchInputRef.current?.focus(), 0)
+    }
+  }, [contentSearchVisible])
+
   return (
     <div className="h-full flex flex-col relative px-2">
       {/* Terminal Container - Full screen, no status bars */}
       <div ref={terminalRef} className="terminal-container flex-1" />
 
+      {/* 终端内容搜索栏 */}
+      {contentSearchVisible && (
+        <div
+          className="absolute top-2 right-4 z-50 flex items-center rounded-lg shadow-lg border px-3 py-1.5 space-x-2"
+          style={{
+            backgroundColor: resolvedTerminalConfig.theme.background || '#1e1e1e',
+            borderColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '60',
+          }}
+        >
+          <svg className="w-4 h-4 shrink-0" style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', opacity: 0.5 }} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            ref={contentSearchInputRef}
+            type="text"
+            className="bg-transparent border-none outline-none text-sm w-56"
+            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff' }}
+            placeholder={t.search.contentPlaceholder || 'Search...'}
+            value={contentSearchQuery}
+            onChange={(e) => {
+              setContentSearchQuery(e.target.value)
+              handleContentSearchNext(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                handleContentSearchClose()
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                if (e.shiftKey) {
+                  handleContentSearchPrev(contentSearchQuery)
+                } else {
+                  handleContentSearchNext(contentSearchQuery)
+                }
+              }
+            }}
+          />
+          <button
+            className="p-1 rounded hover:opacity-80"
+            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', opacity: 0.6 }}
+            onClick={() => handleContentSearchPrev(contentSearchQuery)}
+            title={t.search.prevMatch || 'Previous'}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+            </svg>
+          </button>
+          <button
+            className="p-1 rounded hover:opacity-80"
+            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', opacity: 0.6 }}
+            onClick={() => handleContentSearchNext(contentSearchQuery)}
+            title={t.search.nextMatch || 'Next'}
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          <button
+            className="p-1 rounded hover:opacity-80"
+            style={{ color: resolvedTerminalConfig.theme.foreground || '#fff', opacity: 0.6 }}
+            onClick={handleContentSearchClose}
+            title="Esc"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
+
       {/* Command history search popover */}
       {searchVisible && (
         <div className="absolute inset-0 z-50 flex items-start justify-center pt-20" onClick={handleSearchClose}>
           <div
-            className="w-[560px] max-h-[400px] rounded-lg shadow-2xl border flex flex-col overflow-hidden"
+            className="w-[780px] max-w-[90vw] max-h-[400px] rounded-lg shadow-2xl border flex flex-col overflow-hidden"
             style={{
               backgroundColor: resolvedTerminalConfig.theme.background || '#1e1e1e',
               borderColor: (resolvedTerminalConfig.theme.brightBlack || '#666') + '60',
@@ -609,7 +737,7 @@ function TerminalViewComponent({
                           : (resolvedTerminalConfig.theme.foreground || '#ddd'),
                       }}
                       onClick={() => {
-                        window.electronAPI.writeToTerminal({ connectionId, data: cmd + '\r' })
+                        window.electronAPI.writeToTerminal({ connectionId, data: '\x01\x0b' + cmd + '\r' })
                         handleSearchClose()
                       }}
                     >
