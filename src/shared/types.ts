@@ -93,6 +93,7 @@ export interface AppConfig {
   terminal: TerminalConfig
   shortcuts: ShortcutConfig[]
   recentConnections: string[]
+  connectionHistory: Array<{ hostId: string; timestamp: number }>
   language: 'en' | 'zh-CN'
   startAtLogin: boolean
   autoCheckUpdates: boolean

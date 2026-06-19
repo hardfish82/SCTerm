@@ -569,6 +569,7 @@ function MergedLayoutComponent({
             <div className="flex-1 overflow-y-auto" style={{ backgroundColor: tc.bg }}>
               <HostManager
                 hosts={hosts}
+                connectionHistory={appConfig?.connectionHistory}
                 onCreateHost={onCreateHost}
                 onUpdateHost={onUpdateHost}
                 onDeleteHost={onDeleteHost}

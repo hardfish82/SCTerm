@@ -124,6 +124,17 @@ function AppContent(): React.ReactElement {
 
         // 开始连接
         await window.electronAPI.connect(connection.id)
+
+        // 记录连接使用历史
+        const now = Date.now()
+        const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000
+        setAppConfig(prev => {
+          if (!prev) return prev
+          const history = prev.connectionHistory || []
+          const newHistory = [...history.filter(h => h.timestamp > thirtyDaysAgo), { hostId, timestamp: now }]
+          window.electronAPI.updateConfig({ connectionHistory: newHistory })
+          return { ...prev, connectionHistory: newHistory }
+        })
       } catch (error) {
         console.error('Failed to connect:', error)
       }

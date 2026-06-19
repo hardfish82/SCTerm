@@ -43,7 +43,8 @@ describe('HostManager', () => {
         scrollback: 10000
       },
       shortcuts: [],
-      recentConnections: []
+      recentConnections: [],
+      connectionHistory: []
     })
 
     hostManager = new HostManager(mockConfigManager)

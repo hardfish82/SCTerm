@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, Menu } from 'electron'
 import { readFile, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -176,6 +176,55 @@ app.whenReady().then(() => {
   try {
     electronApp.setAppUserModelId('com.scterm.app')
     console.log('App user model ID set')
+
+    // 自定义菜单，移除 Cmd+W 关闭窗口快捷键
+    const menuTemplate: Electron.MenuItemConstructorOptions[] = [
+      ...(process.platform === 'darwin' ? [{
+        label: app.name,
+        submenu: [
+          { role: 'about' as const },
+          { type: 'separator' as const },
+          { role: 'hide' as const },
+          { role: 'hideOthers' as const },
+          { role: 'unhide' as const },
+          { type: 'separator' as const },
+          { role: 'quit' as const }
+        ]
+      }] : []),
+      {
+        label: 'Edit',
+        submenu: [
+          { role: 'undo' as const },
+          { role: 'redo' as const },
+          { type: 'separator' as const },
+          { role: 'cut' as const },
+          { role: 'copy' as const },
+          { role: 'paste' as const },
+          { role: 'selectAll' as const }
+        ]
+      },
+      {
+        label: 'View',
+        submenu: [
+          { role: 'reload' as const },
+          { role: 'forceReload' as const },
+          { role: 'toggleDevTools' as const },
+          { type: 'separator' as const },
+          { role: 'resetZoom' as const },
+          { role: 'zoomIn' as const },
+          { role: 'zoomOut' as const },
+          { type: 'separator' as const },
+          { role: 'togglefullscreen' as const }
+        ]
+      },
+      {
+        label: 'Window',
+        submenu: [
+          { role: 'minimize' as const }
+        ]
+      }
+    ]
+    Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate))
 
     app.on('browser-window-created', (_, window) => {
       optimizer.watchWindowShortcuts(window)

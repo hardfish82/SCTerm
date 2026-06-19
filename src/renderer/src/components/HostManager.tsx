@@ -6,6 +6,7 @@ import { useLocale } from '../LocaleContext'
 interface HostManagerProps {
   hosts: HostConfig[]
   themeColors: ThemeColors
+  connectionHistory?: Array<{ hostId: string; timestamp: number }>
   onCreateHost: (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => void
   onUpdateHost: (hostData: HostConfig) => void
   onDeleteHost: (hostId: string) => void
@@ -16,6 +17,7 @@ interface HostManagerProps {
 function HostManagerComponent({ 
   hosts,
   themeColors: tc,
+  connectionHistory,
   onCreateHost, 
   onUpdateHost,
   onDeleteHost,
@@ -40,15 +42,25 @@ function HostManagerComponent({
     tags: [] as string[]
   })
 
-  const filteredHosts = React.useMemo(() => 
-    hosts.filter(host =>
-      host.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      host.host.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      host.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      host.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()))
-    ),
-    [hosts, searchQuery]
-  )
+  const filteredHosts = React.useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
+    const recentHistory = (connectionHistory || []).filter(h => h.timestamp > sevenDaysAgo)
+
+    // 统计每个主机最近7天的使用次数
+    const usageCount = new Map<string, number>()
+    for (const entry of recentHistory) {
+      usageCount.set(entry.hostId, (usageCount.get(entry.hostId) || 0) + 1)
+    }
+
+    return hosts
+      .filter(host =>
+        host.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        host.host.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        host.username.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        host.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()))
+      )
+      .sort((a, b) => (usageCount.get(b.id) || 0) - (usageCount.get(a.id) || 0))
+  }, [hosts, searchQuery, connectionHistory])
 
   const handleEditHost = (host: HostConfig) => {
     setEditingHost(host)

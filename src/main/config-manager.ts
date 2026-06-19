@@ -64,6 +64,7 @@ const DEFAULT_CONFIG: AppConfig = {
   terminal: DEFAULT_TERMINAL_CONFIG,
   shortcuts: DEFAULT_SHORTCUTS,
   recentConnections: [],
+  connectionHistory: [],
   language: 'zh-CN',
   startAtLogin: false,
   autoCheckUpdates: true
@@ -173,6 +174,7 @@ export class ConfigManager {
           : DEFAULT_SHORTCUTS,
       hosts: Array.isArray(config.hosts) ? config.hosts : [],
       recentConnections: Array.isArray(config.recentConnections) ? config.recentConnections : [],
+      connectionHistory: Array.isArray(config.connectionHistory) ? config.connectionHistory : [],
       language: config.language === 'en' ? 'en' : 'zh-CN',
       startAtLogin: Boolean(config.startAtLogin),
       autoCheckUpdates: config.autoCheckUpdates !== false,
