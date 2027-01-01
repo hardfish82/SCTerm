@@ -9,6 +9,8 @@ export interface HostConfig {
   passphrase?: string
   group?: string
   tags: string[]
+  pinned?: boolean
+  sortOrder?: number
   createdAt: number
   updatedAt: number
 }
@@ -191,13 +193,35 @@ export interface SFTPOperationResult {
   message?: string
 }
 
+export interface CreateHostInput {
+  name: string
+  host: string
+  port: number
+  username: string
+  password?: string
+  privateKey?: string
+  passphrase?: string
+  group?: string
+  tags?: string[]
+}
+
+export interface TransferProgressEvent {
+  connectionId: string
+  fileName: string
+  progress: number
+  transferred: number
+  total: number
+  type: 'upload' | 'download'
+}
+
 export interface IPCChannels {
   // Host management
-  'host:create': Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>
+  'host:create': CreateHostInput
   'host:update': HostConfig
   'host:delete': string
   'host:list': void
   'host:get': string
+  'host:reorder': string[]
   
   // Connection management
   'connection:create': { hostId: string }
@@ -225,6 +249,7 @@ export interface IPCChannels {
   'connection:status': { connectionId: string; status: ConnectionInstance['status']; error?: string }
   'terminal:ready': { connectionId: string; terminalId: string }
   'resource:metrics': { connectionId: string; metrics: ResourceMetrics }
+  'transfer:progress': TransferProgressEvent
   
   // SFTP file management
   'sftp:list': { connectionId: string; path?: string }

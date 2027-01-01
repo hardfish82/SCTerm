@@ -44,7 +44,10 @@ describe('HostManager', () => {
       },
       shortcuts: [],
       recentConnections: [],
-      connectionHistory: []
+      connectionHistory: [],
+      language: 'zh-CN',
+      startAtLogin: false,
+      autoCheckUpdates: true
     })
 
     hostManager = new HostManager(mockConfigManager)
@@ -248,10 +251,10 @@ describe('HostManager', () => {
     })
 
     it('should search by host name', () => {
-      const result = hostManager.searchHosts('Production')
+      const result = hostManager.searchHosts('Development')
 
       expect(result).toHaveLength(1)
-      expect(result[0].name).toBe('Production Server')
+      expect(result[0].name).toBe('Development Server')
     })
 
     it('should search by host address', () => {
@@ -285,6 +288,70 @@ describe('HostManager', () => {
       const result = hostManager.searchHosts('PRODUCTION')
 
       expect(result).toHaveLength(2)
+    })
+  })
+
+  describe('duplicateHost', () => {
+    it('should duplicate an existing host with a new id and copied fields', () => {
+      const sourceHost = {
+        id: 'source-id',
+        name: 'Prod Web',
+        host: '10.0.0.1',
+        port: 2222,
+        username: 'deploy',
+        password: 'secret',
+        group: 'Production',
+        tags: ['web', 'nginx'],
+        createdAt: 1000,
+        updatedAt: 1000
+      }
+
+      mockConfigManager.getConfig.mockReturnValue({
+        ...mockConfigManager.getConfig(),
+        hosts: [sourceHost]
+      })
+
+      const duplicated = hostManager.duplicateHost('source-id')
+
+      expect(duplicated.id).not.toBe(sourceHost.id)
+      expect(duplicated.name).toBe('Prod Web (副本)')
+      expect(duplicated.host).toBe('10.0.0.1')
+      expect(duplicated.port).toBe(2222)
+      expect(duplicated.username).toBe('deploy')
+      expect(duplicated.password).toBe('secret')
+      expect(duplicated.group).toBe('Production')
+      expect(duplicated.tags).toEqual(['web', 'nginx'])
+      expect(duplicated.tags).not.toBe(sourceHost.tags)
+      expect(mockConfigManager.updateConfig).toHaveBeenCalled()
+    })
+
+    it('should throw error when duplicating a non-existent host', () => {
+      expect(() => hostManager.duplicateHost('missing-id')).toThrow(
+        'Host with id missing-id not found'
+      )
+    })
+  })
+
+  describe('reorderHosts', () => {
+    it('should reorder hosts and persist sequential sortOrder values', () => {
+      const hosts = [
+        { id: '1', name: 'A', host: 'a.com', port: 22, username: 'root', tags: [], createdAt: 1, updatedAt: 1 },
+        { id: '2', name: 'B', host: 'b.com', port: 22, username: 'root', tags: [], createdAt: 2, updatedAt: 2 },
+        { id: '3', name: 'C', host: 'c.com', port: 22, username: 'root', tags: [], createdAt: 3, updatedAt: 3 }
+      ]
+
+      mockConfigManager.getConfig.mockReturnValue({
+        ...mockConfigManager.getConfig(),
+        hosts
+      })
+
+      const reordered = hostManager.reorderHosts(['3', '1', '2'])
+
+      expect(reordered.map(h => h.id)).toEqual(['3', '1', '2'])
+      expect(reordered.map(h => h.sortOrder)).toEqual([0, 1, 2])
+      expect(mockConfigManager.updateConfig).toHaveBeenCalledWith({
+        hosts: reordered
+      })
     })
   })
 })

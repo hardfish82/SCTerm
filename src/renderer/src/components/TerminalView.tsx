@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { ConnectionInstance, TerminalConfig } from '../../../shared/types'
+import { DEFAULT_TERMINAL_CONFIG } from '../../../shared/terminal-themes'
 import { useLocale } from '../LocaleContext'
 import '@xterm/xterm/css/xterm.css'
 
@@ -21,7 +22,6 @@ interface TerminalViewProps {
 
 function TerminalViewComponent({
   connectionId,
-  connection,
   isVisible = true,
   terminalConfig,
   shortcutAction,
@@ -33,12 +33,18 @@ function TerminalViewComponent({
   const terminalInstanceRef = useRef<Terminal | null>(null)
   const fitAddonRef = useRef<FitAddon | null>(null)
   const searchAddonRef = useRef<SearchAddon | null>(null)
-  const [isConnected, setIsConnected] = useState<boolean>(false)
-  // 用于检测cd命令的输出缓冲
-  const outputBufferRef = useRef<string>('')
-  const lastPathCheckTimeRef = useRef<number>(0)
+  const isVisibleRef = useRef<boolean>(isVisible)
+  const onCurrentPathChangeRef = useRef(onCurrentPathChange)
   // 用于缓冲终端输出，直到检测到完整命令
   const stdoutBufferRef = useRef<string>('')
+
+  useEffect(() => {
+    isVisibleRef.current = isVisible
+  }, [isVisible])
+
+  useEffect(() => {
+    onCurrentPathChangeRef.current = onCurrentPathChange
+  }, [onCurrentPathChange])
 
   // 搜索状态
   const [searchVisible, setSearchVisible] = useState(false)
@@ -108,37 +114,7 @@ function TerminalViewComponent({
     }
   }, [connectionId])
 
-  const resolvedTerminalConfig: TerminalConfig = terminalConfig || {
-    fontSize: 14,
-    fontFamily: 'Menlo, Monaco, "Courier New", monospace',
-    theme: {
-      name: 'Default',
-      foreground: '#657b83',
-      background: '#fdf6e3',
-      cursor: '#657b83',
-      selection: '#93a1a1',
-      selectionForeground: '#fdf6e3',
-      black: '#073642',
-      red: '#dc322f',
-      green: '#859900',
-      yellow: '#b58900',
-      blue: '#268bd2',
-      magenta: '#d33682',
-      cyan: '#2aa198',
-      white: '#eee8d5',
-      brightBlack: '#002b36',
-      brightRed: '#cb4b16',
-      brightGreen: '#586e75',
-      brightYellow: '#657b83',
-      brightBlue: '#839496',
-      brightMagenta: '#6c71c4',
-      brightCyan: '#93a1a1',
-      brightWhite: '#fdf6e3'
-    },
-    cursorStyle: 'block',
-    cursorBlink: true,
-    scrollback: 10000
-  }
+  const resolvedTerminalConfig: TerminalConfig = terminalConfig || DEFAULT_TERMINAL_CONFIG
 
   const canMeasureTerminal = (): boolean => {
     const container = terminalRef.current
@@ -233,124 +209,67 @@ function TerminalViewComponent({
     const extractCurrentPathFromTerminalTitle = (output: string): string | null => {
       // 匹配终端标题序列 \x1b]0;user@host:path
       // 改进的正则：匹配从\x1b]0;开始，到\x07结束的终端标题
-      // 使用非贪婪匹配，确保只匹配到第一个\x07
       const titleMatch = output.match(/\x1b\]0;[^:]+:(.+?)\x07/)
       if (titleMatch && titleMatch[1]) {
-        let path = titleMatch[1].trim()
-        console.log(`[PATH] 从终端标题提取原始路径: ${path}`)
-        
-        // 清理路径：移除可能的换行符和其他控制字符
-        path = path.replace(/[\r\n]/g, '')
-        
-        // 处理相对路径（如~开头的路径）
-        if (path.startsWith('~')) {
-          // 如果需要，可以将~转换为绝对路径
-          // 但通常保持原样即可
-          console.log(`[PATH] 路径包含波浪线: ${path}`)
-        }
-        
-        console.log(`[PATH] 最终路径: ${path}`)
-        return path
+        return titleMatch[1].trim().replace(/[\r\n]/g, '')
       }
-      
-      // 备选方案：尝试更宽松的匹配，处理可能的变化
+
       const altMatch = output.match(/\x1b\]0;[^:]+:([^\x07]+)/)
       if (altMatch && altMatch[1]) {
-        const path = altMatch[1].trim().replace(/[\r\n]/g, '')
-        console.log(`[PATH] 备选方案提取路径: ${path}`)
-        return path
+        return altMatch[1].trim().replace(/[\r\n]/g, '')
       }
-      
-      console.log(`[PATH] 未找到终端标题路径`)
+
       return null
     }
-    
+
     // 辅助函数：从终端输出中检测可能的路径变化
     const detectPathChangeFromOutput = (output: string): boolean => {
-      if (!onCurrentPathChange) return false
-      
-      console.log(`[PATH] 检查输出中是否包含路径信息`)
-      
-      // 尝试从终端标题中提取路径
+      if (!onCurrentPathChangeRef.current) return false
+
       const path = extractCurrentPathFromTerminalTitle(output)
       if (path) {
-        console.log(`[PATH] 检测到路径: ${path}`)
-        onCurrentPathChange(path)
+        onCurrentPathChangeRef.current(path)
         return true
       }
-      
+
       return false
     }
 
     // 辅助函数：处理缓冲的终端输出
     const processBufferedStdout = () => {
       if (stdoutBufferRef.current.length === 0) return
-      
-      const bufferedData = stdoutBufferRef.current
-      stdoutBufferRef.current = '' // 清空缓冲
-      
-      console.log(`[BUFFER] 处理缓冲的终端输出，长度: ${bufferedData.length}`)
 
-      // 从输出中检测路径变化
-      console.log(`[BUFFER] 调用 detectPathChangeFromOutput`)
-      const detected = detectPathChangeFromOutput(bufferedData)
-      console.log(`[BUFFER] detectPathChangeFromOutput 返回: ${detected}`)
+      const bufferedData = stdoutBufferRef.current
+      stdoutBufferRef.current = ''
+      detectPathChangeFromOutput(bufferedData)
     }
 
     // Listen for terminal data
     const unsubscribe = window.electronAPI.onTerminalData(
       (data) => {
-        console.log(`[DEBUG] Terminal data received for ${connectionId}:`, data.connectionId, data.data.type, 'data length:', data.data.data?.length || 0)
-        
-        // 严格过滤：只有匹配当前connectionId且终端实例存在时才处理
-        if (data.connectionId !== connectionId) {
-          console.log(`[DEBUG] Skipping data - connectionId mismatch: ${data.connectionId} vs ${connectionId}`)
-          return
-        }
-        
-        if (!terminalInstanceRef.current) {
-          console.log(`[DEBUG] Skipping data - terminal instance not available for ${connectionId}`)
+        if (data.connectionId !== connectionId || !terminalInstanceRef.current) {
           return
         }
 
         const { data: terminalData, type } = data.data
-        console.log(`[DEBUG] Processing terminal data type: ${type}, data preview:`, terminalData?.substring(0, 50))
 
         if (type === 'stdout') {
           terminalInstanceRef.current.write(terminalData)
-          
-          // 将数据添加到缓冲
+
           stdoutBufferRef.current += terminalData
-          
-          // 检测是否包含换行符（回车），表示命令执行完成
-          if (terminalData.includes('\r') || terminalData.includes('\n')) {
-            console.log(`[BUFFER] 检测到换行符，处理缓冲数据`)
-            processBufferedStdout()
-          }
-          
-          // 如果缓冲过长，强制处理（防止内存泄漏）
-          if (stdoutBufferRef.current.length > 5000) {
-            console.log(`[BUFFER] 缓冲过长，强制处理`)
+          if (terminalData.includes('\r') || terminalData.includes('\n') || stdoutBufferRef.current.length > 5000) {
             processBufferedStdout()
           }
         } else if (type === 'stderr') {
           terminalInstanceRef.current.write(`\x1b[31m${terminalData}\x1b[0m`)
-          
-          // 错误输出：直接处理，不缓冲
-          console.log(`[DEBUG] 直接处理stderr输出`)
-          
-          // 尝试从输出中解析路径（CLEANTERM_PWD标记）
-          if (onCurrentPathChange && terminalData.includes('CLEANTERM_PWD:')) {
+
+          if (onCurrentPathChangeRef.current && terminalData.includes('CLEANTERM_PWD:')) {
             const match = terminalData.match(/CLEANTERM_PWD:(.+)/)
             if (match && match[1]) {
-              const path = match[1].trim()
-              console.log('[DEBUG] 通过CLEANTERM_PWD检测到路径变化:', path)
-              onCurrentPathChange(path)
+              onCurrentPathChangeRef.current(match[1].trim())
             }
           }
-          
-          // 从错误输出中也可能检测到路径变化
-          console.log(`[DEBUG] 调用 detectPathChangeFromOutput`)
+
           detectPathChangeFromOutput(terminalData)
         }
       }
@@ -359,41 +278,26 @@ function TerminalViewComponent({
     // Listen for connection status
     const unsubscribeStatus = window.electronAPI.onConnectionStatus(
       (data: { connectionId: string; status: ConnectionInstance['status']; error?: string }) => {
-        // 无论是否可见，都更新连接状态
         if (data.connectionId === connectionId) {
-          setIsConnected(data.status === 'connected')
-
-          // 连接成功后获取当前路径 - 通过SFTP而不是终端命令
-          if (data.status === 'connected' && onCurrentPathChange) {
-            // 延迟一点时间，确保终端已初始化
+          if (data.status === 'connected' && onCurrentPathChangeRef.current) {
             setTimeout(async () => {
               try {
-                // 使用新的优雅方案获取当前路径
                 const result = await window.electronAPI.getWorkingDirectory(connectionId)
                 if (result.success && result.path) {
-                  console.log('连接成功后获取当前路径:', result.path)
-                  onCurrentPathChange(result.path)
-                } else if (result.error) {
-                  console.warn('连接成功后获取当前路径失败:', result.error)
-                  // 优雅降级：使用SFTP获取路径
-                  try {
-                    const sftpResult = await window.electronAPI.listDirectory({ connectionId })
-                    if (sftpResult.success && sftpResult.path) {
-                      console.log('通过SFTP回退获取当前路径:', sftpResult.path)
-                      onCurrentPathChange(sftpResult.path)
-                    }
-                  } catch (fallbackError) {
-                    console.error('SFTP回退也失败:', fallbackError)
+                  onCurrentPathChangeRef.current?.(result.path)
+                } else {
+                  const sftpResult = await window.electronAPI.listDirectory({ connectionId })
+                  if (sftpResult.success && sftpResult.path) {
+                    onCurrentPathChangeRef.current?.(sftpResult.path)
                   }
                 }
               } catch (error) {
-                console.error('连接成功后获取当前路径失败:', error)
+                console.error('Failed to get initial working directory:', error)
               }
             }, 500)
           }
 
-          // 只有当tab可见时才显示断开/错误消息
-          if (isVisible && terminalInstanceRef.current) {
+          if (isVisibleRef.current && terminalInstanceRef.current) {
             if (data.status === 'disconnected') {
               terminalInstanceRef.current.write(`\r\n\x1b[31m[连接已断开]\x1b[0m\r\n`)
             } else if (data.status === 'error') {
@@ -409,10 +313,14 @@ function TerminalViewComponent({
       resizeObserver.disconnect()
       unsubscribe()
       unsubscribeStatus()
-      // Don't dispose terminal when component unmounts, keep it alive for tab switching
-      // Only cleanup observers and listeners
+      if (terminalInstanceRef.current) {
+        terminalInstanceRef.current.dispose()
+        terminalInstanceRef.current = null
+      }
+      fitAddonRef.current = null
+      searchAddonRef.current = null
     }
-  }, [connectionId, isVisible, onCurrentPathChange])
+  }, [connectionId])
 
   // 当tab可见性变化时，重新测量并刷新终端，再聚焦到末尾
   useEffect(() => {
@@ -579,7 +487,11 @@ function TerminalViewComponent({
   return (
     <div className="h-full flex flex-col relative px-2">
       {/* Terminal Container - Full screen, no status bars */}
-      <div ref={terminalRef} className="terminal-container flex-1" />
+      <div
+        ref={terminalRef}
+        className="terminal-container flex-1"
+        style={{ backgroundColor: resolvedTerminalConfig.theme.background }}
+      />
 
       {/* 终端内容搜索栏 */}
       {contentSearchVisible && (

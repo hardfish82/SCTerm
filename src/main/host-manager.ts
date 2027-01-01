@@ -1,26 +1,35 @@
 import { v4 as uuidv4 } from 'uuid'
-import { HostConfig } from '../shared/types'
+import { CreateHostInput, HostConfig } from '../shared/types'
 import { ConfigManager } from './config-manager'
 
 export class HostManager {
   constructor(private configManager: ConfigManager) {}
 
-  createHost(hostConfig: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>): HostConfig {
+  createHost(hostConfig: CreateHostInput): HostConfig {
     const config = this.configManager.getConfig()
     const now = Date.now()
-    
+    const normalizedPort = Number.isInteger(hostConfig.port) && hostConfig.port >= 1 && hostConfig.port <= 65535
+      ? hostConfig.port
+      : 22
+
     const newHost: HostConfig = {
       ...hostConfig,
+      name: hostConfig.name.trim(),
+      host: hostConfig.host.trim(),
+      username: hostConfig.username.trim(),
+      port: normalizedPort,
+      group: hostConfig.group?.trim() || undefined,
       id: uuidv4(),
-      tags: hostConfig.tags || [],
+      tags: Array.isArray(hostConfig.tags)
+        ? hostConfig.tags.map((t) => t.trim()).filter(Boolean)
+        : [],
       createdAt: now,
       updatedAt: now
     }
 
-    config.hosts.push(newHost)
-    // 配置更新已经是异步的
-    this.configManager.updateConfig({ hosts: config.hosts })
-    
+    const updatedHosts = [...config.hosts, newHost]
+    this.configManager.updateConfig({ hosts: updatedHosts })
+
     return newHost
   }
 
@@ -32,15 +41,47 @@ export class HostManager {
       throw new Error(`Host with id ${hostConfig.id} not found`)
     }
 
+    const normalizedPort = Number.isInteger(hostConfig.port) && hostConfig.port >= 1 && hostConfig.port <= 65535
+      ? hostConfig.port
+      : 22
+
     const updatedHost: HostConfig = {
       ...hostConfig,
+      name: hostConfig.name.trim(),
+      host: hostConfig.host.trim(),
+      username: hostConfig.username.trim(),
+      port: normalizedPort,
+      group: hostConfig.group?.trim() || undefined,
+      tags: Array.isArray(hostConfig.tags)
+        ? hostConfig.tags.map((t) => t.trim()).filter(Boolean)
+        : [],
       updatedAt: Date.now()
     }
 
-    config.hosts[index] = updatedHost
-    this.configManager.updateConfig({ hosts: config.hosts })
+    const updatedHosts = [...config.hosts]
+    updatedHosts[index] = updatedHost
+    this.configManager.updateConfig({ hosts: updatedHosts })
     
     return updatedHost
+  }
+
+  duplicateHost(hostId: string, customName?: string): HostConfig {
+    const source = this.getHost(hostId)
+    if (!source) {
+      throw new Error(`Host with id ${hostId} not found`)
+    }
+
+    return this.createHost({
+      name: customName?.trim() || `${source.name} (副本)`,
+      host: source.host,
+      port: source.port,
+      username: source.username,
+      password: source.password,
+      privateKey: source.privateKey,
+      passphrase: source.passphrase,
+      group: source.group,
+      tags: [...source.tags]
+    })
   }
 
   deleteHost(hostId: string): boolean {
@@ -55,6 +96,33 @@ export class HostManager {
 
   listHosts(): HostConfig[] {
     return this.configManager.getConfig().hosts
+  }
+
+  reorderHosts(orderedIds: string[]): HostConfig[] {
+    const config = this.configManager.getConfig()
+    const hostMap = new Map(config.hosts.map((h) => [h.id, h]))
+    const reordered: HostConfig[] = []
+
+    for (const id of orderedIds) {
+      const host = hostMap.get(id)
+      if (host) {
+        reordered.push(host)
+        hostMap.delete(id)
+      }
+    }
+
+    // 保留未包含在 orderedIds 中的主机（例如筛选视图下）
+    for (const remaining of hostMap.values()) {
+      reordered.push(remaining)
+    }
+
+    const updatedHosts = reordered.map((host, index) => ({
+      ...host,
+      sortOrder: index
+    }))
+
+    this.configManager.updateConfig({ hosts: updatedHosts })
+    return updatedHosts
   }
 
   getHost(hostId: string): HostConfig | null {

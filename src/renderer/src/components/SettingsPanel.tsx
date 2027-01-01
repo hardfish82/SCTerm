@@ -370,7 +370,10 @@ export function SettingsPanel({
                            checked={cursorBlink}
                            onChange={(e) => setCursorBlink(e.target.checked)}
                          />
-                         <div className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" style={{ backgroundColor: inputBg }}></div>
+                         <div
+                           className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all"
+                           style={{ backgroundColor: cursorBlink ? accentColor : inputBg }}
+                         ></div>
                        </label>
                      </div>
                    </div>
@@ -382,16 +385,14 @@ export function SettingsPanel({
                  <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
                     <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>{t.settings.theme.title}</h3>
                    
-                   <div className="space-y-3">
+                   <div className="space-y-2.5">
                      <div>
-                       <label className="block text-xs font-medium mb-1.5" style={{ color: mutedColor }}>
-                          {t.settings.theme.select}
-                       </label>
                        <select
                          className="input w-full text-xs"
                          style={{ backgroundColor: inputBg, color: fgColor, borderColor }}
                          value={selectedTheme}
                          onChange={(e) => setSelectedTheme(e.target.value)}
+                         aria-label={t.settings.theme.select}
                        >
                          {THEMES.map(theme => (
                            <option key={theme.name} value={theme.name}>
@@ -401,27 +402,30 @@ export function SettingsPanel({
                        </select>
                      </div>
                      
-                     <div className="grid grid-cols-3 gap-2">
-                       {THEMES.map(theme => (
-                         <button
-                           key={theme.name}
-                           className="p-2 rounded border transition-all"
-                           style={{
-                             backgroundColor: selectedTheme === theme.name ? cardBg : inputBg,
-                             borderColor: selectedTheme === theme.name ? accentColor : borderColor,
-                             borderWidth: selectedTheme === theme.name ? 2 : 1,
-                           }}
-                           onClick={() => setSelectedTheme(theme.name)}
-                         >
-                           <div
-                             className="w-full h-4 rounded mb-1"
-                             style={{ backgroundColor: theme.background }}
-                           />
-                           <span className="text-xs" style={{ color: fgColor }}>
-                             {theme.name}
-                           </span>
-                         </button>
-                       ))}
+                     <div className="flex flex-wrap gap-1.5 pt-0.5">
+                       {THEMES.map(theme => {
+                         const isSelected = selectedTheme === theme.name
+                         return (
+                           <button
+                             key={theme.name}
+                             type="button"
+                             className="w-6 h-6 rounded-full flex items-center justify-center transition-transform hover:scale-110"
+                             style={{
+                               backgroundColor: theme.background,
+                               border: isSelected ? `2px solid ${accentColor}` : `1px solid ${borderColor}`,
+                               boxShadow: isSelected ? `0 0 0 1px ${accentColor}` : undefined
+                             }}
+                             onClick={() => setSelectedTheme(theme.name)}
+                             title={theme.name}
+                             aria-label={theme.name}
+                           >
+                             <span
+                               className="w-2 h-2 rounded-full"
+                               style={{ backgroundColor: theme.foreground }}
+                             />
+                           </button>
+                         )
+                       })}
                      </div>
                    </div>
                  </div>
@@ -519,7 +523,10 @@ export function SettingsPanel({
                          checked={startAtLogin}
                          onChange={(e) => handleToggleStartAtLogin(e.target.checked)}
                        />
-                       <div className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" style={{ backgroundColor: inputBg }}></div>
+                       <div
+                         className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all"
+                         style={{ backgroundColor: startAtLogin ? accentColor : inputBg }}
+                       ></div>
                      </label>
                    </div>
                    
@@ -537,7 +544,10 @@ export function SettingsPanel({
                          checked={autoCheckUpdates}
                          onChange={(e) => handleToggleAutoUpdates(e.target.checked)}
                        />
-                       <div className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all" style={{ backgroundColor: inputBg }}></div>
+                       <div
+                         className="w-10 h-5 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all"
+                         style={{ backgroundColor: autoCheckUpdates ? accentColor : inputBg }}
+                       ></div>
                      </label>
                    </div>
                  </div>

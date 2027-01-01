@@ -10,6 +10,9 @@ export class ConnectionManager extends EventEmitter {
   private streams: Map<string, import('ssh2').ClientChannel> = new Map()
   private sftpSessions: Map<string, import('ssh2').SFTPWrapper> = new Map()
   private resourceTimers: Map<string, NodeJS.Timeout> = new Map()
+  private resourceInFlight: Set<string> = new Set()
+  private remoteOSCache: Map<string, boolean> = new Map()
+  private macSysInfoCache: Map<string, { pageSize: number; memoryTotalMB: number }> = new Map()
   private networkStats: Map<string, { lastRxBytes: number; lastTxBytes: number; lastTimestamp: number }> = new Map()
 
   constructor(private hostManager: HostManager) {
@@ -160,9 +163,12 @@ export class ConnectionManager extends EventEmitter {
     }
   }
 
-  disconnect(connectionId: string): void {
+  disconnect(connectionId: string, silent: boolean = false): void {
     // 停止资源监控
     this.stopResourceMonitoring(connectionId)
+    this.remoteOSCache.delete(connectionId)
+    this.macSysInfoCache.delete(connectionId)
+    this.resourceInFlight.delete(connectionId)
     
     const sshClient = this.sshClients.get(connectionId)
     if (sshClient) {
@@ -188,7 +194,7 @@ export class ConnectionManager extends EventEmitter {
     }
 
     const connection = this.connections.get(connectionId)
-    if (connection) {
+    if (connection && !silent) {
       connection.status = 'disconnected'
       connection.disconnectedAt = Date.now()
       this.connections.set(connectionId, connection)
@@ -240,6 +246,11 @@ export class ConnectionManager extends EventEmitter {
         }
         
         this.sftpSessions.set(connectionId, sftp)
+        sftp.on('close', () => {
+          if (this.sftpSessions.get(connectionId) === sftp) {
+            this.sftpSessions.delete(connectionId)
+          }
+        })
         resolve(sftp)
       })
     })
@@ -424,8 +435,9 @@ export class ConnectionManager extends EventEmitter {
                 }
               }
               
-              // 构建完整路径
-              const fullPath = resolvedPath === '.' ? item.filename : `${resolvedPath}/${item.filename}`
+              // 构建完整路径，避免根路径拼出 //filename
+              const normalizedBase = resolvedPath === '/' ? '' : resolvedPath.replace(/\/+$/, '')
+              const fullPath = resolvedPath === '.' ? item.filename : `${normalizedBase}/${item.filename}`
               
               return {
                 name: item.filename,
@@ -672,14 +684,15 @@ export class ConnectionManager extends EventEmitter {
    */
   async deleteFile(connectionId: string, path: string): Promise<import('../shared/types').SFTPOperationResult> {
     try {
-      console.log(`Deleting remote file: ${path}`)
+      const resolvedPath = await this.resolveTildePath(connectionId, path)
+      console.log(`Deleting remote file: ${resolvedPath}`)
       
       const sftp = await this.getSFTP(connectionId)
       
       return new Promise((resolve) => {
-        sftp.unlink(path, (err) => {
+        sftp.unlink(resolvedPath, (err) => {
           if (err) {
-            console.error(`Failed to delete file ${path}:`, err)
+            console.error(`Failed to delete file ${resolvedPath}:`, err)
             resolve({
               success: false,
               error: `Failed to delete file: ${err.message}`
@@ -687,7 +700,7 @@ export class ConnectionManager extends EventEmitter {
             return
           }
           
-          console.log(`File deleted: ${path}`)
+          console.log(`File deleted: ${resolvedPath}`)
           resolve({
             success: true,
             message: 'File deleted successfully'
@@ -712,14 +725,16 @@ export class ConnectionManager extends EventEmitter {
     newPath: string
   ): Promise<import('../shared/types').SFTPOperationResult> {
     try {
-      console.log(`Renaming file: ${oldPath} → ${newPath}`)
+      const resolvedOldPath = await this.resolveTildePath(connectionId, oldPath)
+      const resolvedNewPath = await this.resolveTildePath(connectionId, newPath)
+      console.log(`Renaming file: ${resolvedOldPath} → ${resolvedNewPath}`)
       
       const sftp = await this.getSFTP(connectionId)
       
       return new Promise((resolve) => {
-        sftp.rename(oldPath, newPath, (err) => {
+        sftp.rename(resolvedOldPath, resolvedNewPath, (err) => {
           if (err) {
-            console.error(`Failed to rename file ${oldPath}:`, err)
+            console.error(`Failed to rename file ${resolvedOldPath}:`, err)
             resolve({
               success: false,
               error: `Failed to rename file: ${err.message}`
@@ -727,7 +742,7 @@ export class ConnectionManager extends EventEmitter {
             return
           }
           
-          console.log(`File renamed: ${oldPath} → ${newPath}`)
+          console.log(`File renamed: ${resolvedOldPath} → ${resolvedNewPath}`)
           resolve({
             success: true,
             message: 'File renamed successfully'
@@ -748,14 +763,15 @@ export class ConnectionManager extends EventEmitter {
    */
   async createDirectory(connectionId: string, path: string): Promise<import('../shared/types').SFTPOperationResult> {
     try {
-      console.log(`Creating remote directory: ${path}`)
+      const resolvedPath = await this.resolveTildePath(connectionId, path)
+      console.log(`Creating remote directory: ${resolvedPath}`)
       
       const sftp = await this.getSFTP(connectionId)
       
       return new Promise((resolve) => {
-        sftp.mkdir(path, (err) => {
+        sftp.mkdir(resolvedPath, (err) => {
           if (err) {
-            console.error(`Failed to create directory ${path}:`, err)
+            console.error(`Failed to create directory ${resolvedPath}:`, err)
             resolve({
               success: false,
               error: `Failed to create directory: ${err.message}`
@@ -763,7 +779,7 @@ export class ConnectionManager extends EventEmitter {
             return
           }
           
-          console.log(`Directory created: ${path}`)
+          console.log(`Directory created: ${resolvedPath}`)
           resolve({
             success: true,
             message: 'Directory created successfully'
@@ -784,14 +800,15 @@ export class ConnectionManager extends EventEmitter {
    */
   async removeDirectory(connectionId: string, path: string): Promise<import('../shared/types').SFTPOperationResult> {
     try {
-      console.log(`Removing remote directory: ${path}`)
+      const resolvedPath = await this.resolveTildePath(connectionId, path)
+      console.log(`Removing remote directory: ${resolvedPath}`)
       
       const sftp = await this.getSFTP(connectionId)
       
       return new Promise((resolve) => {
-        sftp.rmdir(path, (err) => {
+        sftp.rmdir(resolvedPath, (err) => {
           if (err) {
-            console.error(`Failed to remove directory ${path}:`, err)
+            console.error(`Failed to remove directory ${resolvedPath}:`, err)
             resolve({
               success: false,
               error: `Failed to remove directory: ${err.message}`
@@ -799,7 +816,7 @@ export class ConnectionManager extends EventEmitter {
             return
           }
           
-          console.log(`Directory removed: ${path}`)
+          console.log(`Directory removed: ${resolvedPath}`)
           resolve({
             success: true,
             message: 'Directory removed successfully'
@@ -820,12 +837,13 @@ export class ConnectionManager extends EventEmitter {
    */
   async getFileStats(connectionId: string, path: string): Promise<import('../shared/types').FileStats> {
     try {
+      const resolvedPath = await this.resolveTildePath(connectionId, path)
       const sftp = await this.getSFTP(connectionId)
       
       return new Promise((resolve, reject) => {
-        sftp.stat(path, (err, stat) => {
+        sftp.stat(resolvedPath, (err, stat) => {
           if (err) {
-            reject(new Error(`Failed to get file stats for ${path}: ${err.message}`))
+            reject(new Error(`Failed to get file stats for ${resolvedPath}: ${err.message}`))
             return
           }
           
@@ -835,8 +853,8 @@ export class ConnectionManager extends EventEmitter {
             stat.isSymbolicLink() ? 'symlink' : 'other'
           
           const fileStats: import('../shared/types').FileStats = {
-            name: require('path').basename(path),
-            path,
+            name: require('path').basename(resolvedPath),
+            path: resolvedPath,
             type,
             size: stat.size,
             permissions: this.parsePermissions(stat.mode),
@@ -900,11 +918,11 @@ export class ConnectionManager extends EventEmitter {
     this.emit('connection:status', { connectionId, status: 'reconnecting' })
 
     try {
-      // 先断开当前连接
-      this.disconnect(connectionId)
+      // 先静默断开当前连接，避免发出多余的 disconnected 事件
+      this.disconnect(connectionId, true)
       
       // 等待一小段时间确保连接已完全断开
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      await new Promise(resolve => setTimeout(resolve, 500))
       
       // 重新连接
       await this.connect(connectionId)
@@ -1034,10 +1052,13 @@ export class ConnectionManager extends EventEmitter {
     this.connections.clear()
     
     // 清理资源监控定时器
-    for (const [connectionId, timer] of this.resourceTimers) {
+    for (const timer of this.resourceTimers.values()) {
       clearInterval(timer)
     }
     this.resourceTimers.clear()
+    this.resourceInFlight.clear()
+    this.remoteOSCache.clear()
+    this.macSysInfoCache.clear()
     this.networkStats.clear()
   }
 
@@ -1092,6 +1113,7 @@ export class ConnectionManager extends EventEmitter {
       clearInterval(timer)
       this.resourceTimers.delete(connectionId)
     }
+    this.resourceInFlight.delete(connectionId)
     this.networkStats.delete(connectionId)
   }
 
@@ -1101,6 +1123,7 @@ export class ConnectionManager extends EventEmitter {
       clearInterval(timer)
       this.resourceTimers.delete(connectionId)
     }
+    this.resourceInFlight.clear()
   }
 
   // 恢复资源监控
@@ -1115,6 +1138,10 @@ export class ConnectionManager extends EventEmitter {
 
   // 更新资源指标
   private async updateResourceMetrics(connectionId: string): Promise<void> {
+    if (this.resourceInFlight.has(connectionId)) {
+      return
+    }
+    this.resourceInFlight.add(connectionId)
     try {
       // console.log(`[ResourceMonitor] Starting to update metrics for ${connectionId}`)
       const metrics = await this.getResourceMetrics(connectionId)
@@ -1153,6 +1180,8 @@ export class ConnectionManager extends EventEmitter {
         this.connections.set(connectionId, connection)
         this.emit('resource:metrics', { connectionId, metrics: emptyMetrics })
       }
+    } finally {
+      this.resourceInFlight.delete(connectionId)
     }
   }
 
@@ -1166,14 +1195,19 @@ export class ConnectionManager extends EventEmitter {
     const now = Date.now()
     const timestamp = now
 
-    // 首先检测远程系统类型
-    let isMac = false
-    try {
-      const sysType = await this.executeSSHCommand(sshClient, "uname -s")
-      isMac = sysType.toLowerCase().includes('darwin')
-      console.log(`[ResourceMonitor] Remote system type: ${sysType}, isMac: ${isMac}`)
-    } catch (error) {
-      console.warn('[ResourceMonitor] Failed to detect system type, assuming Linux:', error)
+    // 检测远程系统类型（每个连接只检测一次并缓存）
+    let isMac = this.remoteOSCache.get(connectionId)
+    if (isMac === undefined) {
+      isMac = false
+      try {
+        const sysType = await this.executeSSHCommand(sshClient, 'uname -s', 5000)
+        if (sysType) {
+          isMac = sysType.toLowerCase().includes('darwin')
+          this.remoteOSCache.set(connectionId, isMac)
+        }
+      } catch (error) {
+        console.warn('[ResourceMonitor] Failed to detect system type, assuming Linux:', error)
+      }
     }
 
     // 根据系统类型构建命令
@@ -1185,9 +1219,8 @@ export class ConnectionManager extends EventEmitter {
         "top -l 1 -n 0 | grep 'CPU usage' | awk '{print $3}' | sed 's/%//' 2>/dev/null || echo '0'",
         // 内存信息 - macOS格式: PhysMem: 16G (4096M used) 4G unused
         "vm_stat | head -5 && sysctl -n hw.memsize && top -l 1 -n 0 | grep 'PhysMem' 2>/dev/null || echo '0 0 0'",
-        // 磁盘信息 - macOS df -h 输出: Filesystem Size Used Avail Capacity iused ifree %iused Mounted
-        // $2=Size, $3=Used, $5=Capacity(%)
-        "df -h / | tail -1 | awk '{print \$2, \$3, \$5}' | sed 's/%//' 2>/dev/null || echo '0G 0G 0'",
+        // 磁盘信息 - macOS APFS 下 / 仅为只读系统卷，优先读取 /System/Volumes/Data 并按 (Total - Avail) 计算 APFS 容器真实已用空间
+        "(df -k /System/Volumes/Data 2>/dev/null || df -k /) | tail -1 | awk '{total=$2; avail=$4; used=total-avail; if(used<0) used=$3; pct=(total>0)?(used*100/total):0; printf \"%.2f %.2f %.1f\\n\", total/1048576, used/1048576, pct}' 2>/dev/null || echo '0 0 0'",
         // 网络信息 - macOS使用netstat，取en0接口的<Link>行(第一行)，提取Ibytes(7)和Obytes(10)
         "netstat -ib | awk '/^en0 / && /<Link/ {print \$7, \$10; exit}' 2>/dev/null || echo '0 0'"
       ]
@@ -1206,7 +1239,7 @@ export class ConnectionManager extends EventEmitter {
     }
 
     const results = await Promise.all(
-      commands.map(cmd => this.executeSSHCommand(sshClient, cmd))
+      commands.map(cmd => this.executeSSHCommand(sshClient, cmd, 6000).catch(() => '0'))
     )
 
     // 解析CPU
@@ -1226,24 +1259,34 @@ export class ConnectionManager extends EventEmitter {
     let memoryUsage = 0
     
     if (isMac) {
-      // macOS内存解析 - 需要更复杂的解析
-      // 格式: Pages active: 1234, wired: 5678, compressed: 123, free: 5678
-      // 或: PhysMem: 16G (4096M used) 4G unused
+      // macOS内存解析，pageSize 和总内存每个连接只查询一次并缓存
       const memLine = results[1]
-      // 尝试从vm_stat和sysctl解析
       const lines = memLine.split('\n')
-      let pageSize = 4096 // 默认page size
-      
-      // 尝试获取page size
-      try {
-        const pageSizeResult = await this.executeSSHCommand(sshClient, "sysctl -n hw.pagesize")
-        pageSize = parseInt(pageSizeResult.trim()) || 4096
-      } catch {}
+      let sysInfo = this.macSysInfoCache.get(connectionId)
+      if (!sysInfo) {
+        let pageSize = 4096
+        let totalMB = 0
+        try {
+          const [pageSizeResult, memsizeResult] = await Promise.all([
+            this.executeSSHCommand(sshClient, 'sysctl -n hw.pagesize', 5000),
+            this.executeSSHCommand(sshClient, 'sysctl -n hw.memsize', 5000)
+          ])
+          pageSize = parseInt(pageSizeResult.trim()) || 4096
+          totalMB = Math.round(parseInt(memsizeResult.trim()) / (1024 * 1024))
+        } catch {
+          // ignore
+        }
+        sysInfo = { pageSize, memoryTotalMB: totalMB }
+        if (totalMB > 0) {
+          this.macSysInfoCache.set(connectionId, sysInfo)
+        }
+      }
+      const { pageSize, memoryTotalMB } = sysInfo
+      memoryTotal = memoryTotalMB
       
       // 解析vm_stat输出
       let freePages = 0
       let activePages = 0
-      let inactivePages = 0
       let wiredPages = 0
       let compressedPages = 0
       
@@ -1255,19 +1298,10 @@ export class ConnectionManager extends EventEmitter {
           switch (type.toLowerCase()) {
             case 'free': freePages = pages; break
             case 'active': activePages = pages; break
-            case 'inactive': inactivePages = pages; break
             case 'wired': wiredPages = pages; break
             case 'compressed': compressedPages = pages; break
           }
         }
-      }
-      
-      // 获取总内存
-      try {
-        const memsizeResult = await this.executeSSHCommand(sshClient, "sysctl -n hw.memsize")
-        memoryTotal = Math.round(parseInt(memsizeResult.trim()) / (1024 * 1024)) // 转换为MB
-      } catch {
-        memoryTotal = 0
       }
       
       // 计算已使用内存 = active + wired + compressed
@@ -1361,25 +1395,58 @@ export class ConnectionManager extends EventEmitter {
     }
   }
 
-  // 执行SSH命令
-  private async executeSSHCommand(sshClient: Client, command: string): Promise<string> {
+  // 执行SSH命令（带超时保护，防止单个通道卡死阻塞后续轮询）
+  private async executeSSHCommand(sshClient: Client, command: string, timeoutMs: number = 10000): Promise<string> {
     return new Promise((resolve, reject) => {
+      let settled = false
+      let activeStream: import('ssh2').ClientChannel | null = null
+
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true
+          try {
+            activeStream?.close()
+          } catch {
+            // ignore
+          }
+          reject(new Error(`SSH command timed out after ${timeoutMs}ms`))
+        }
+      }, timeoutMs)
+
       sshClient.exec(command, (err, stream) => {
         if (err) {
-          reject(err)
+          if (!settled) {
+            settled = true
+            clearTimeout(timer)
+            reject(err)
+          }
           return
         }
 
+        activeStream = stream
         let output = ''
+
         stream.on('data', (data: Buffer) => {
           output += data.toString()
         })
 
-        stream.on('close', () => {
-          resolve(output.trim())
+        stream.on('error', (streamErr: Error) => {
+          if (!settled) {
+            settled = true
+            clearTimeout(timer)
+            reject(streamErr)
+          }
         })
 
-        stream.stderr.on('data', (data: Buffer) => {
+        stream.on('close', () => {
+          if (!settled) {
+            settled = true
+            clearTimeout(timer)
+            resolve(output.trim())
+          }
+        })
+
+        stream.stderr.on('data', () => {
           // 忽略stderr，有些命令可能会输出警告
         })
       })

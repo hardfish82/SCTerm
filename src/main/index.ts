@@ -5,7 +5,6 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { HostManager } from './host-manager'
 import { ConnectionManager } from './connection-manager'
 import { ConfigManager } from './config-manager'
-import { FileType } from '../shared/types'
 
 // GPU优化配置
 function configureGPUOptimizations(): void {
@@ -263,10 +262,19 @@ app.whenReady().then(() => {
     })
 
     connectionManager.on('resource:metrics', (data) => {
-      // console.log('Forwarding resource metrics to renderer:', data.connectionId)
-      if (mainWindow) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('resource:metrics', data)
       }
+    })
+
+    connectionManager.on('transfer:progress', (data) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('transfer:progress', data)
+      }
+    })
+
+    app.on('before-quit', () => {
+      connectionManager.cleanup()
     })
 
     console.log('Creating window...')
@@ -326,6 +334,7 @@ function setupIPCHandlers(
   ipcMain.handle('host:delete', (_, hostId) => hostManager.deleteHost(hostId))
   ipcMain.handle('host:list', () => hostManager.listHosts())
   ipcMain.handle('host:get', (_, hostId) => hostManager.getHost(hostId))
+  ipcMain.handle('host:reorder', (_, orderedIds: string[]) => hostManager.reorderHosts(orderedIds))
 
   // Connection management
   ipcMain.handle('connection:create', (_, { hostId }) => connectionManager.createConnection(hostId))
@@ -480,11 +489,16 @@ function setupIPCHandlers(
     }
   })
 
-  ipcMain.handle('sftp:stats', (_, { connectionId, path }) => {
-    console.log(`Getting file stats for connection ${connectionId}, path: ${path} - TODO: implement`)
-    return {
-      success: false,
-      error: 'SFTP support not implemented yet'
+  ipcMain.handle('sftp:stats', async (_, { connectionId, path }) => {
+    try {
+      const stats = await connectionManager.getFileStats(connectionId, path)
+      return { success: true, stats }
+    } catch (error) {
+      console.error(`Failed to get file stats for connection ${connectionId}:`, error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to get file stats'
+      }
     }
   })
 
@@ -604,10 +618,21 @@ function setupIPCHandlers(
         return { success: false, error: 'User canceled' }
       }
       
+      const filePath = result.filePaths[0]
+      const fs = require('fs')
+      const pathMod = require('path')
+      let fileSize = 0
+      try {
+        fileSize = fs.statSync(filePath).size
+      } catch {
+        // ignore stat errors
+      }
+
       return { 
         success: true, 
-        filePath: result.filePaths[0],
-        fileName: require('path').basename(result.filePaths[0])
+        filePath,
+        fileName: pathMod.basename(filePath),
+        fileSize
       }
     } catch (error) {
       console.error('Error opening file dialog:', error)
@@ -642,6 +667,37 @@ function setupIPCHandlers(
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Failed to open save dialog'
+      }
+    }
+  })
+
+  ipcMain.handle('dialog:read-key-file', async () => {
+    try {
+      if (!mainWindow) {
+        throw new Error('Main window not available')
+      }
+
+      const result = await dialog.showOpenDialog(mainWindow, {
+        properties: ['openFile', 'showHiddenFiles'],
+        title: '选择 SSH 私钥文件'
+      })
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return { success: false, error: 'User canceled' }
+      }
+
+      const filePath = result.filePaths[0]
+      const content = await readFile(filePath, 'utf-8')
+      return {
+        success: true,
+        filePath,
+        content
+      }
+    } catch (error) {
+      console.error('Error reading key file:', error)
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to read key file'
       }
     }
   })

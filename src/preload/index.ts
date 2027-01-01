@@ -16,6 +16,9 @@ const electronAPI = {
   
   getHost: (hostId: IPCChannels['host:get']) => 
     ipcRenderer.invoke('host:get', hostId),
+
+  reorderHosts: (orderedIds: IPCChannels['host:reorder']) =>
+    ipcRenderer.invoke('host:reorder', orderedIds),
   
   // Connection management
   createConnection: (params: IPCChannels['connection:create']) => 
@@ -88,9 +91,18 @@ const electronAPI = {
     return () => ipcRenderer.removeListener('resource:metrics', handler)
   },
 
+  onTransferProgress: (callback: (data: IPCChannels['transfer:progress']) => void) => {
+    const handler = (_: unknown, data: IPCChannels['transfer:progress']) => callback(data)
+    ipcRenderer.on('transfer:progress', handler)
+    return () => {
+      ipcRenderer.removeListener('transfer:progress', handler)
+    }
+  },
+
   // File dialogs
   openFileDialog: () => ipcRenderer.invoke('dialog:open-file'),
   saveFileDialog: (defaultPath?: string) => ipcRenderer.invoke('dialog:save-file', { defaultPath }),
+  readKeyFileDialog: () => ipcRenderer.invoke('dialog:read-key-file'),
 
   // SFTP file management
   listDirectory: (params: IPCChannels['sftp:list']) => 

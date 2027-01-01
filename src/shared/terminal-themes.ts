@@ -3,6 +3,30 @@ import { TerminalConfig, TerminalTheme } from './types'
 export const TERMINAL_THEMES: TerminalTheme[] = [
   {
     name: 'Default',
+    foreground: '#e2e8f0',
+    background: '#0f172a',
+    cursor: '#38bdf8',
+    selection: '#1e3a5f',
+    selectionForeground: '#f8fafc',
+    black: '#1e293b',
+    red: '#f87171',
+    green: '#34d399',
+    yellow: '#fbbf24',
+    blue: '#38bdf8',
+    magenta: '#a78bfa',
+    cyan: '#22d3ee',
+    white: '#cbd5e1',
+    brightBlack: '#64748b',
+    brightRed: '#fca5a5',
+    brightGreen: '#6ee7b7',
+    brightYellow: '#fde047',
+    brightBlue: '#7dd3fc',
+    brightMagenta: '#c4b5fd',
+    brightCyan: '#67e8f9',
+    brightWhite: '#f8fafc'
+  },
+  {
+    name: 'Solarized Light',
     foreground: '#657b83',
     background: '#fdf6e3',
     cursor: '#657b83',
@@ -409,13 +433,16 @@ export interface ThemeColors {
 export function getThemeColors(theme: TerminalTheme): ThemeColors {
   const bg = theme.background
   const fg = theme.foreground
-  const muted = theme.brightBlack || '#666666'
-  const border = withAlpha(muted, 0.35)
-  const surface = withAlpha(theme.black || '#000000', 0.25)
-  const header = withAlpha(theme.black || '#000000', 0.35)
-  const sidebarBg = withAlpha(theme.black || '#000000', 0.18)
-  const inputBg = theme.black || '#1e1e1e'
-  const hoverBg = theme.selection || withAlpha('#ffffff', 0.08)
+  const muted = theme.brightBlack || '#64748b'
+  const [r, g, b] = hexToRgb(bg)
+  const isLight = 0.299 * r + 0.587 * g + 0.114 * b > 140
+
+  const border = withAlpha(muted, isLight ? 0.25 : 0.28)
+  const surface = isLight ? mixColors(bg, '#000000', 0.06) : mixColors(bg, '#ffffff', 0.06)
+  const header = isLight ? mixColors(bg, '#000000', 0.04) : mixColors(bg, '#ffffff', 0.03)
+  const sidebarBg = isLight ? mixColors(bg, '#000000', 0.03) : mixColors(bg, '#000000', 0.14)
+  const inputBg = isLight ? '#ffffff' : mixColors(bg, '#000000', 0.22)
+  const hoverBg = theme.selection || (isLight ? withAlpha('#000000', 0.06) : withAlpha('#ffffff', 0.08))
   return {
     bg,
     surface,
@@ -423,11 +450,11 @@ export function getThemeColors(theme: TerminalTheme): ThemeColors {
     border,
     text: fg,
     muted,
-    subtle: withAlpha(muted, 0.6),
-    accent: theme.blue || '#2472c8',
-    danger: theme.red || '#cd3131',
-    success: theme.green || '#0dbc79',
-    warning: theme.yellow || '#e5e510',
+    subtle: withAlpha(muted, 0.7),
+    accent: theme.blue || '#38bdf8',
+    danger: theme.red || '#f87171',
+    success: theme.green || '#34d399',
+    warning: theme.yellow || '#fbbf24',
     inputBg,
     hoverBg,
     sidebarBg

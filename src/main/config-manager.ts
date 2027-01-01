@@ -81,19 +81,13 @@ export class ConfigManager {
   }
 
   getConfig(): AppConfig {
-    return this.normalizeConfig(this.store.store)
+    return this.normalizeConfig(this.store.store || {})
   }
 
   updateConfig(config: Partial<AppConfig>): void {
     const currentConfig = this.getConfig()
     const updatedConfig = this.normalizeConfig({ ...currentConfig, ...config })
-    
-    // 使用异步写入，避免阻塞主线程
-    Promise.resolve().then(() => {
-      this.store.set(updatedConfig)
-    }).catch(error => {
-      console.error('Failed to save config:', error)
-    })
+    this.store.set(updatedConfig)
   }
 
   getTerminalConfig(): TerminalConfig {

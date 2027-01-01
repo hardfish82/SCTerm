@@ -42,6 +42,6 @@
   }
 
   .terminal-container {
-    @apply h-full w-full bg-gray-900;
+    @apply h-full w-full;
   }
 }

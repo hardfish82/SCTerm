@@ -1,6 +1,21 @@
 import { ConfigManager } from '../config-manager'
 
-jest.mock('electron-store')
+jest.mock('electron-store', () => {
+  return jest.fn().mockImplementation((options?: { defaults?: Record<string, unknown> }) => {
+    let data: Record<string, unknown> = options?.defaults ? JSON.parse(JSON.stringify(options.defaults)) : {}
+    return {
+      get store() {
+        return data
+      },
+      set(val: Record<string, unknown>) {
+        data = JSON.parse(JSON.stringify(val))
+      },
+      clear() {
+        data = {}
+      }
+    }
+  })
+})
 
 describe('ConfigManager', () => {
   let configManager: ConfigManager

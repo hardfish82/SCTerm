@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { MergedLayout } from './components/MergedLayout'
 import { LocaleProvider } from './LocaleContext'
 import {
+  CreateHostInput,
   HostConfig,
   ConnectionInstance,
   TerminalConfig,
@@ -11,6 +12,7 @@ import {
 // 定义终端标签页类型
 interface TerminalTab {
   id: string
+  hostId: string
   connectionId: string
   title: string
   hostName: string
@@ -64,7 +66,7 @@ function AppContent(): React.ReactElement {
 
   // 主机管理函数
   const handleCreateHost = useCallback(
-    async (hostData: Omit<HostConfig, 'id' | 'createdAt' | 'updatedAt' | 'tags'>) => {
+    async (hostData: CreateHostInput) => {
       try {
         await window.electronAPI.createHost(hostData)
         // 重新加载主机列表
@@ -99,8 +101,30 @@ function AppContent(): React.ReactElement {
     }
   }, [])
 
+  const handleReorderHosts = useCallback(async (orderedIds: string[]) => {
+    try {
+      const updatedHosts = await window.electronAPI.reorderHosts(orderedIds)
+      if (Array.isArray(updatedHosts)) {
+        setHosts(updatedHosts)
+      }
+    } catch (error) {
+      console.error('Failed to reorder hosts:', error)
+    }
+  }, [])
+
+  const handleReorderTerminalTabs = useCallback((fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) return
+    setTerminalTabs((prev) => {
+      if (fromIndex >= prev.length || toIndex >= prev.length) return prev
+      const next = [...prev]
+      const [moved] = next.splice(fromIndex, 1)
+      next.splice(toIndex, 0, moved)
+      return next
+    })
+  }, [])
+
   const handleConnect = useCallback(
-    async (hostId: string) => {
+    async (hostId: string, insertAfterTabId?: string) => {
       try {
         const host = hosts.find((h) => h.id === hostId)
         if (!host) return
@@ -112,14 +136,25 @@ function AppContent(): React.ReactElement {
 
         // 创建标签页时使用连接的实际状态，而不是硬编码为'connecting'
         const newTab: TerminalTab = {
-          id: `tab-${Date.now()}`,
+          id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          hostId,
           connectionId: connection.id,
           title: `${host.name} (${host.host})`,
           hostName: host.name,
           status: connection.status || 'connecting'
         }
 
-        setTerminalTabs((prev) => [...prev, newTab])
+        setTerminalTabs((prev) => {
+          if (insertAfterTabId) {
+            const idx = prev.findIndex((t) => t.id === insertAfterTabId)
+            if (idx !== -1) {
+              const next = [...prev]
+              next.splice(idx + 1, 0, newTab)
+              return next
+            }
+          }
+          return [...prev, newTab]
+        })
         setActiveTerminalTab(newTab.id)
 
         // 开始连接
@@ -140,6 +175,17 @@ function AppContent(): React.ReactElement {
       }
     },
     [hosts]
+  )
+
+  const handleDuplicateTerminalTab = useCallback(
+    async (tabId: string) => {
+      const tab = terminalTabs.find((t) => t.id === tabId)
+      if (!tab) return
+      const hostId = tab.hostId || connections.find((c) => c.id === tab.connectionId)?.hostId
+      if (!hostId) return
+      await handleConnect(hostId, tabId)
+    },
+    [terminalTabs, connections, handleConnect]
   )
 
   // 配置更新函数
@@ -277,12 +323,15 @@ function AppContent(): React.ReactElement {
       isLoading={isLoading}
       onCloseTerminalTab={handleCloseTerminalTab}
       onReconnectTerminalTab={handleReconnectTerminalTab}
+      onDuplicateTerminalTab={handleDuplicateTerminalTab}
       onSwitchTerminalTab={handleSwitchTerminalTab}
       onNextTerminalTab={handleNextTerminalTab}
       onPreviousTerminalTab={handlePreviousTerminalTab}
+      onReorderTerminalTabs={handleReorderTerminalTabs}
       onCreateHost={handleCreateHost}
       onUpdateHost={handleUpdateHost}
       onDeleteHost={handleDeleteHost}
+      onReorderHosts={handleReorderHosts}
       onConnect={handleConnect}
       onRefreshHosts={async () => {
         const hosts = await window.electronAPI.listHosts()
