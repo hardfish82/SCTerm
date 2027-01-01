@@ -133,11 +133,53 @@ const zhCN = {
     },
     about: {
       title: '关于',
-      description: '一个现代化的SSH终端管理器，支持多主机连接、终端定制和快捷键配置。',
+      description: '一个现代化的SSH终端管理器，支持多主机连接、SFTP文件传输、实时资源监控与终端外观定制。',
       version: '版本',
       checkUpdate: '检查更新',
+      checkingUpdate: '检查中...',
+      newVersionFound: '发现新版本',
+      downloadUpdate: '前往下载',
+      openReleases: '查看发布页',
       userManual: '用户手册',
+      openRepo: '访问项目主页',
       reportIssue: '报告问题',
+      reportIssueTitle: '报告问题与反馈',
+      reportIssueDesc: '以下诊断信息可帮助快速定位问题（不含任何主机密码或私钥）：',
+      copyDiag: '仅复制诊断信息',
+      copyAndOpenIssue: '复制并前往提交 Issue',
+      close: '关闭',
+      manualTitle: 'SCTerm 使用手册',
+      manualSections: [
+        {
+          title: '主机管理',
+          items: [
+            '点击右上角悬停展开的工具图标或按 Cmd/Ctrl + H 打开主机列表。',
+            '支持添加、编辑、一键复制配置、置顶、拖拽排序，以及按默认/最近访问/名称/创建时间排序。',
+            '点击列表右上角搜索图标可按名称、地址、用户名、分组或标签快速过滤。'
+          ]
+        },
+        {
+          title: '终端与多页签',
+          items: [
+            '支持同时开启多个 SSH 页签，页签过多时自动压缩宽度，支持拖拽调整顺序。',
+            '悬停或右键点击页签可一键复制同一主机的新连接，或快速重连/关闭。',
+            '常用快捷键：Cmd/Ctrl + F 搜索终端输出，Cmd/Ctrl + S 搜索远程历史命令，Cmd/Ctrl + R 重连，Cmd/Ctrl + Tab 切换页签。'
+          ]
+        },
+        {
+          title: 'SFTP 文件管理',
+          items: [
+            '连接主机后，通过右上角文件管理图标打开侧边栏，自动同步终端当前目录。',
+            '支持文件上传/下载（顶部实时进度条，不阻塞终端操作）、新建文件夹、重命名、删除、点击表头排序与隐藏文件切换。'
+          ]
+        },
+        {
+          title: '配置迁移与备份',
+          items: [
+            '在「通用设置 -> 数据管理」中可将全部主机与偏好设置导出为 JSON，或从备份文件一键导入恢复。'
+          ]
+        }
+      ],
     },
     status: {
       terminalSaved: '终端设置已保存',
@@ -369,11 +411,53 @@ export const LOCALE_MAP: Record<Locale, typeof zhCN> = {
       },
       about: {
         title: 'About',
-        description: 'A modern SSH terminal manager with multi-host connections, terminal customization, and shortcut key configuration.',
+        description: 'A modern SSH terminal manager with multi-host connections, SFTP file transfer, live resource monitoring, and customizable themes.',
         version: 'Version',
         checkUpdate: 'Check for Updates',
+        checkingUpdate: 'Checking...',
+        newVersionFound: 'New version available',
+        downloadUpdate: 'Download Update',
+        openReleases: 'View Releases',
         userManual: 'User Manual',
+        openRepo: 'Visit Repository',
         reportIssue: 'Report Issue',
+        reportIssueTitle: 'Report an Issue',
+        reportIssueDesc: 'Diagnostic details below help troubleshoot issues (contains no passwords or private keys):',
+        copyDiag: 'Copy Diagnostics',
+        copyAndOpenIssue: 'Copy & Open Issue Page',
+        close: 'Close',
+        manualTitle: 'SCTerm User Manual',
+        manualSections: [
+          {
+            title: 'Host Management',
+            items: [
+              'Hover the top-right menu icon or press Cmd/Ctrl + H to open Host Manager.',
+              'Supports add, edit, one-click duplicate, pin to top, drag-to-reorder, and sorting by Default / Recent / Name / Created.',
+              'Click the search icon in the header to filter by name, host, username, group, or tags.'
+            ]
+          },
+          {
+            title: 'Terminal & Tabs',
+            items: [
+              'Open multiple SSH tabs simultaneously with automatic width compression and drag-to-reorder.',
+              'Hover or right-click any tab to duplicate a new session to the same host, reconnect, or close.',
+              'Shortcuts: Cmd/Ctrl + F search output, Cmd/Ctrl + S search remote command history, Cmd/Ctrl + R reconnect, Cmd/Ctrl + Tab switch tabs.'
+            ]
+          },
+          {
+            title: 'SFTP File Manager',
+            items: [
+              'Open Files from the top-right toolbar while connected; automatically syncs with the terminal directory.',
+              'Supports non-blocking upload/download with live progress bar, mkdir, rename, delete, column sorting, and hidden files toggle.'
+            ]
+          },
+          {
+            title: 'Backup & Migration',
+            items: [
+              'Use General -> Data Management to export or import all host configurations and preferences as JSON.'
+            ]
+          }
+        ],
       },
       status: {
         terminalSaved: 'Terminal settings saved',

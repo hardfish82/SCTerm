@@ -281,4 +281,22 @@ export interface ConfigOperationResult {
 export interface AppInfo {
   name: string
   version: string
+  platform: string
+  arch: string
+  osRelease: string
+  electronVersion: string
+  nodeVersion: string
+  repoUrl: string
+  releasesUrl: string
+  issuesUrl: string
+}
+
+export interface UpdateCheckResult {
+  success: boolean
+  hasUpdate?: boolean
+  currentVersion: string
+  latestVersion?: string
+  releaseUrl?: string
+  releaseNotes?: string
+  error?: string
 }

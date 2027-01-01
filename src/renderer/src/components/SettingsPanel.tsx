@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { TerminalConfig, TerminalTheme, AppConfig } from '../../../shared/types'
+import { TerminalConfig, TerminalTheme, AppConfig, AppInfo, UpdateCheckResult } from '../../../shared/types'
 import { TERMINAL_THEMES, withAlpha } from '../../../shared/terminal-themes'
 import { useLocale } from '../LocaleContext'
 
@@ -19,7 +19,7 @@ export function SettingsPanel({
   onUpdateAppConfig
 }: SettingsPanelProps): React.ReactElement {
   const { t } = useLocale()
-  const [activeTab, setActiveTab] = useState<'terminal' | 'general'>('terminal')
+  const [activeTab, setActiveTab] = useState<'terminal' | 'general' | 'about'>('terminal')
   const [fontSize, setFontSize] = useState(terminalConfig.fontSize)
   const [fontFamily, setFontFamily] = useState(terminalConfig.fontFamily)
   const [selectedTheme, setSelectedTheme] = useState(terminalConfig.theme.name)
@@ -30,6 +30,11 @@ export function SettingsPanel({
   const [startAtLogin, setStartAtLogin] = useState(appConfig.startAtLogin)
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(appConfig.autoCheckUpdates)
   const [appVersion, setAppVersion] = useState('1.0.0')
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
+  const [showManualModal, setShowManualModal] = useState(false)
+  const [showIssueModal, setShowIssueModal] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
   // 防止 external config 更新时回写
@@ -113,7 +118,10 @@ export function SettingsPanel({
   useEffect(() => {
     window.electronAPI
       .getAppInfo()
-      .then((info) => setAppVersion(info.version))
+      .then((info: AppInfo) => {
+        setAppVersion(info.version)
+        setAppInfo(info)
+      })
       .catch((error) => {
         console.error('Failed to load app info:', error)
       })
@@ -185,22 +193,53 @@ export function SettingsPanel({
   }
 
   const handleCheckUpdates = async () => {
-    const result = await window.electronAPI.checkForUpdates()
-    showStatus(result.error || t.settings.status.alreadyLatest)
+    if (isCheckingUpdate) return
+    setIsCheckingUpdate(true)
+    setUpdateResult(null)
+    try {
+      const result: UpdateCheckResult = await window.electronAPI.checkForUpdates()
+      setUpdateResult(result)
+      if (!result.success) {
+        showStatus(`${t.settings.status.checkFailed}: ${result.error || ''}`)
+      } else if (result.hasUpdate) {
+        showStatus(`${t.settings.about.newVersionFound}: v${result.latestVersion}`)
+      } else {
+        showStatus(t.settings.status.alreadyLatest)
+      }
+    } catch (error) {
+      console.error('Check updates failed:', error)
+      showStatus(t.settings.status.checkFailed)
+    } finally {
+      setIsCheckingUpdate(false)
+    }
   }
 
-  const handleOpenHelp = async () => {
-    await navigator.clipboard.writeText(
-      'SCTerm 使用提示:\n1. 使用设置页可配置终端外观、快捷键和应用行为。\n2. 可通过“导出配置/导入配置”迁移主机与偏好设置。\n3. 终端标签支持在设置中自定义快捷键。'
-    )
-    showStatus('使用说明已复制到剪贴板')
+  const handleOpenExternal = async (url?: string) => {
+    if (!url) return
+    try {
+      await window.electronAPI.openExternal(url)
+    } catch (error) {
+      console.error('Failed to open external URL:', error)
+    }
   }
 
-  const handleReportIssue = async () => {
-    await navigator.clipboard.writeText(
-      `SCTerm ${appVersion}\nLanguage: ${language}\nUserAgent: ${navigator.userAgent}`
-    )
-    showStatus('诊断信息已复制到剪贴板，可粘贴到问题反馈中')
+  const diagnosticText = [
+    `App: ${appInfo?.name || 'SCTerm'} v${appVersion}`,
+    `OS: ${appInfo?.platform || navigator.platform} ${appInfo?.osRelease || ''} (${appInfo?.arch || 'unknown'})`,
+    `Electron: ${appInfo?.electronVersion || 'unknown'} / Node: ${appInfo?.nodeVersion || 'unknown'}`,
+    `Language: ${language}`
+  ].join('\n')
+
+  const handleCopyDiagnostics = async () => {
+    await navigator.clipboard.writeText(diagnosticText)
+    showStatus(t.settings.status.diagCopied)
+  }
+
+  const handleCopyAndOpenIssue = async () => {
+    await navigator.clipboard.writeText(diagnosticText)
+    showStatus(t.settings.status.diagCopied)
+    await handleOpenExternal(appInfo?.issuesUrl || 'https://gitee.com/hardfish/SCTerm/issues/new')
+    setShowIssueModal(false)
   }
 
   const theme = terminalConfig.theme
@@ -262,6 +301,27 @@ export function SettingsPanel({
                }}
              >
                 {t.settings.general}
+             </button>
+             <button
+               className={`w-full text-left px-3 py-2 rounded text-xs transition-colors ${
+                 activeTab === 'about'
+                   ? 'bg-primary-600 text-white'
+                   : ''
+               }`}
+               style={
+                 activeTab === 'about'
+                   ? {}
+                   : { color: mutedColor }
+               }
+               onClick={() => setActiveTab('about')}
+               onMouseEnter={(e) => {
+                 if (activeTab !== 'about') (e.target as HTMLElement).style.color = fgColor
+               }}
+               onMouseLeave={(e) => {
+                 if (activeTab !== 'about') (e.target as HTMLElement).style.color = mutedColor
+               }}
+             >
+                {t.settings.about.title}
              </button>
            </nav>
          </div>
@@ -594,55 +654,198 @@ export function SettingsPanel({
                     </div>
                  </div>
                </div>
+            </div>
+          </div>
+        )}
 
-               <div className="rounded-lg p-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
-                  <h3 className="text-sm font-medium mb-3" style={{ color: fgColor }}>{t.settings.about.title}</h3>
-                 
-                 <div className="space-y-2">
-                   <div className="flex items-center space-x-2">
-                     <img src="./logo.png" alt="SCTerm" className="w-10 h-10 rounded-lg" />
-                     <div>
-                        <h4 className="text-sm font-medium" style={{ color: fgColor }}>{t.app.title}</h4>
-                        <p className="text-xs" style={{ color: mutedColor }}>{t.settings.about.version} {appVersion}</p>
-                     </div>
-                   </div>
-                   
-                   <p className="text-xs" style={{ color: mutedColor }}>
-                      {t.settings.about.description}
-                   </p>
-                   
-                   <div className="pt-3 border-t" style={{ borderColor }}>
-                     <div className="flex space-x-3">
-                        <button
-                          className="text-xs"
-                          style={{ color: accentColor }}
-                          onClick={handleCheckUpdates}
-                        >
-                          {t.settings.about.checkUpdate}
-                        </button>
-                        <button
-                          className="text-xs"
-                          style={{ color: accentColor }}
+        {activeTab === 'about' && (
+          <div className="p-4">
+            <div className="mb-4">
+              <h2 className="text-base font-semibold" style={{ color: fgColor }}>{t.settings.about.title}</h2>
+              <p className="text-xs" style={{ color: mutedColor }}>{t.app.title} v{appVersion}</p>
+            </div>
 
-                          onClick={handleOpenHelp}
-                        >
-                          {t.settings.about.userManual}
-                        </button>
-                        <button
-                          className="text-xs"
-                          style={{ color: accentColor }}
-                          onClick={handleReportIssue}
-                        >
-                          {t.settings.about.reportIssue}
-                        </button>
-                     </div>
-                   </div>
-                 </div>
-               </div>
+            <div className="rounded-lg p-5 space-y-4" style={{ backgroundColor: cardBg, border: `1px solid ${borderColor}` }}>
+              <div className="flex items-center space-x-3">
+                <img src="./logo.png" alt="SCTerm" className="w-12 h-12 rounded-xl" />
+                <div>
+                  <h4 className="text-base font-semibold" style={{ color: fgColor }}>{t.app.title}</h4>
+                  <p className="text-xs" style={{ color: mutedColor }}>
+                    {t.settings.about.version} v{appVersion}
+                    {appInfo ? ` · ${appInfo.platform}/${appInfo.arch}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed" style={{ color: mutedColor }}>
+                {t.settings.about.description}
+              </p>
+
+              {/* 检查更新结果卡片 */}
+              {updateResult && (
+                <div
+                  className="rounded-lg p-3 text-xs space-y-2 border"
+                  style={{
+                    borderColor: updateResult.hasUpdate ? accentColor : borderColor,
+                    backgroundColor: updateResult.hasUpdate ? withAlpha(accentColor, 0.12) : inputBg
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium" style={{ color: fgColor }}>
+                      {!updateResult.success
+                        ? `${t.settings.status.checkFailed}: ${updateResult.error || ''}`
+                        : updateResult.hasUpdate
+                          ? `${t.settings.about.newVersionFound}: v${updateResult.latestVersion} (v${updateResult.currentVersion})`
+                          : `${t.settings.status.alreadyLatest} (v${updateResult.currentVersion})`}
+                    </span>
+                    {updateResult.releaseUrl && (
+                      <button
+                        className="px-2.5 py-1 rounded text-xs font-medium shrink-0"
+                        style={{
+                          backgroundColor: updateResult.hasUpdate ? accentColor : 'transparent',
+                          color: updateResult.hasUpdate ? '#ffffff' : accentColor
+                        }}
+                        onClick={() => handleOpenExternal(updateResult.releaseUrl)}
+                      >
+                        {updateResult.hasUpdate ? t.settings.about.downloadUpdate : t.settings.about.openReleases}
+                      </button>
+                    )}
+                  </div>
+                  {updateResult.hasUpdate && updateResult.releaseNotes && (
+                    <p className="whitespace-pre-wrap text-[11px] max-h-28 overflow-y-auto" style={{ color: mutedColor }}>
+                      {updateResult.releaseNotes}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="pt-3 border-t flex flex-wrap gap-2" style={{ borderColor }}>
+                <button
+                  className="px-3 py-1.5 rounded text-xs font-medium transition-opacity hover:opacity-90 disabled:opacity-50"
+                  style={{ backgroundColor: accentColor, color: '#ffffff' }}
+                  onClick={handleCheckUpdates}
+                  disabled={isCheckingUpdate}
+                >
+                  {isCheckingUpdate ? t.settings.about.checkingUpdate : t.settings.about.checkUpdate}
+                </button>
+                <button
+                  className="px-3 py-1.5 rounded text-xs font-medium border transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: inputBg, color: fgColor, borderColor }}
+                  onClick={() => setShowManualModal(true)}
+                >
+                  {t.settings.about.userManual}
+                </button>
+                <button
+                  className="px-3 py-1.5 rounded text-xs font-medium border transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: inputBg, color: fgColor, borderColor }}
+                  onClick={() => setShowIssueModal(true)}
+                >
+                  {t.settings.about.reportIssue}
+                </button>
+              </div>
             </div>
           </div>
         )}
       </div>
+
+      {/* 内置用户手册弹窗 */}
+      {showManualModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}
+          onClick={() => setShowManualModal(false)}
+        >
+          <div
+            className="w-full max-w-xl max-h-[80vh] flex flex-col rounded-lg border shadow-2xl m-4 overflow-hidden"
+            style={{ backgroundColor: bgColor, borderColor, color: fgColor }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b flex items-center justify-between shrink-0" style={{ borderColor }}>
+              <h3 className="text-sm font-semibold">{t.settings.about.manualTitle}</h3>
+              <button className="text-xs px-1 hover:opacity-80" style={{ color: mutedColor }} onClick={() => setShowManualModal(false)}>
+                ✕
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-4">
+              {t.settings.about.manualSections.map((section) => (
+                <div key={section.title} className="rounded-lg p-3 border" style={{ backgroundColor: cardBg, borderColor }}>
+                  <h4 className="text-xs font-semibold mb-2" style={{ color: accentColor }}>{section.title}</h4>
+                  <ul className="space-y-1.5 text-xs list-disc pl-4" style={{ color: fgColor }}>
+                    {section.items.map((item, idx) => (
+                      <li key={idx} className="leading-relaxed">{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <div className="px-4 py-3 border-t flex items-center justify-between shrink-0" style={{ borderColor }}>
+              <button
+                className="text-xs hover:underline"
+                style={{ color: accentColor }}
+                onClick={() => handleOpenExternal(appInfo?.repoUrl || 'https://gitee.com/hardfish/SCTerm')}
+              >
+                {t.settings.about.openRepo}
+              </button>
+              <button
+                className="px-3 py-1.5 rounded text-xs font-medium"
+                style={{ backgroundColor: inputBg, color: fgColor }}
+                onClick={() => setShowManualModal(false)}
+              >
+                {t.settings.about.close}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 报告问题弹窗 */}
+      {showIssueModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center"
+          style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}
+          onClick={() => setShowIssueModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border shadow-2xl m-4 overflow-hidden"
+            style={{ backgroundColor: bgColor, borderColor, color: fgColor }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor }}>
+              <h3 className="text-sm font-semibold">{t.settings.about.reportIssueTitle}</h3>
+              <button className="text-xs px-1 hover:opacity-80" style={{ color: mutedColor }} onClick={() => setShowIssueModal(false)}>
+                ✕
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <p className="text-xs" style={{ color: mutedColor }}>
+                {t.settings.about.reportIssueDesc}
+              </p>
+              <pre
+                className="p-3 rounded-lg text-[11px] font-mono whitespace-pre-wrap border overflow-x-auto"
+                style={{ backgroundColor: inputBg, borderColor, color: fgColor }}
+              >
+                {diagnosticText}
+              </pre>
+            </div>
+            <div className="px-4 py-3 border-t flex items-center justify-end gap-2" style={{ borderColor }}>
+              <button
+                className="px-3 py-1.5 rounded text-xs border hover:opacity-90"
+                style={{ backgroundColor: inputBg, color: fgColor, borderColor }}
+                onClick={handleCopyDiagnostics}
+              >
+                {t.settings.about.copyDiag}
+              </button>
+              <button
+                className="px-3 py-1.5 rounded text-xs font-medium text-white hover:opacity-90"
+                style={{ backgroundColor: accentColor }}
+                onClick={handleCopyAndOpenIssue}
+              >
+                {t.settings.about.copyAndOpenIssue}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

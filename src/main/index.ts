@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, Menu } from 'electron'
 import { readFile, writeFile } from 'fs/promises'
+import os from 'os'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { HostManager } from './host-manager'
@@ -442,14 +443,110 @@ function setupIPCHandlers(
       }
     }
   })
+  const REPO_URL = 'https://gitee.com/hardfish/SCTerm'
+  const RELEASES_URL = `${REPO_URL}/releases`
+  const ISSUES_URL = `${REPO_URL}/issues/new`
+
+  const compareSemver = (v1: string, v2: string): number => {
+    const clean = (v: string) => v.replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0)
+    const a = clean(v1)
+    const b = clean(v2)
+    const len = Math.max(a.length, b.length)
+    for (let i = 0; i < len; i++) {
+      const diff = (a[i] || 0) - (b[i] || 0)
+      if (diff !== 0) return diff
+    }
+    return 0
+  }
+
   ipcMain.handle('app:info', () => ({
     name: app.getName(),
-    version: app.getVersion()
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    osRelease: os.release(),
+    electronVersion: process.versions.electron,
+    nodeVersion: process.versions.node,
+    repoUrl: REPO_URL,
+    releasesUrl: RELEASES_URL,
+    issuesUrl: ISSUES_URL
   }))
-  ipcMain.handle('app:check-for-updates', () => {
+
+  ipcMain.handle('app:check-for-updates', async () => {
+    const currentVersion = app.getVersion()
+    const endpoints = [
+      {
+        api: 'https://gitee.com/api/v5/repos/hardfish/SCTerm/releases/latest',
+        fallbackUrl: RELEASES_URL
+      },
+      {
+        api: 'https://api.github.com/repos/hardfish82/SCTerm/releases/latest',
+        fallbackUrl: 'https://github.com/hardfish82/SCTerm/releases'
+      }
+    ]
+
+    let lastError: string | null = null
+    let sawNotFound = false
+
+    for (const ep of endpoints) {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 8000)
+      try {
+        const res = await fetch(ep.api, {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': `SCTerm/${currentVersion}`
+          },
+          signal: controller.signal
+        })
+        clearTimeout(timer)
+
+        if (res.status === 404) {
+          sawNotFound = true
+          continue
+        }
+
+        if (!res.ok) {
+          lastError = `HTTP ${res.status}`
+          continue
+        }
+
+        const data = (await res.json()) as {
+          tag_name?: string
+          html_url?: string
+          body?: string
+        }
+        const latestVersion = (data.tag_name || '').replace(/^v/i, '') || currentVersion
+        const hasUpdate = compareSemver(latestVersion, currentVersion) > 0
+        return {
+          success: true,
+          hasUpdate,
+          currentVersion,
+          latestVersion,
+          releaseUrl: data.html_url || ep.fallbackUrl,
+          releaseNotes: data.body || ''
+        }
+      } catch (err) {
+        clearTimeout(timer)
+        lastError = err instanceof Error ? err.message : String(err)
+      }
+    }
+
+    if (sawNotFound) {
+      return {
+        success: true,
+        hasUpdate: false,
+        currentVersion,
+        latestVersion: currentVersion,
+        releaseUrl: RELEASES_URL
+      }
+    }
+
     return {
       success: false,
-      error: '自动更新服务尚未配置，请通过最新安装包手动升级。'
+      currentVersion,
+      releaseUrl: RELEASES_URL,
+      error: lastError || '无法连接到更新服务器'
     }
   })
   ipcMain.handle('app:open-external', async (_, { url }) => {

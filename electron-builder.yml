@@ -73,6 +73,8 @@ npmRebuild: false
 
 publish:
   provider: github
+  owner: hardfish82
+  repo: SCTerm
 
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/
