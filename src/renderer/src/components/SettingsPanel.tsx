@@ -238,7 +238,7 @@ export function SettingsPanel({
   const handleCopyAndOpenIssue = async () => {
     await navigator.clipboard.writeText(diagnosticText)
     showStatus(t.settings.status.diagCopied)
-    await handleOpenExternal(appInfo?.issuesUrl || 'https://gitee.com/hardfish/SCTerm/issues/new')
+    await handleOpenExternal(appInfo?.issuesUrl || 'https://github.com/hardfish82/SCTerm/issues/new')
     setShowIssueModal(false)
   }
 
@@ -782,7 +782,7 @@ export function SettingsPanel({
               <button
                 className="text-xs hover:underline"
                 style={{ color: accentColor }}
-                onClick={() => handleOpenExternal(appInfo?.repoUrl || 'https://gitee.com/hardfish/SCTerm')}
+                onClick={() => handleOpenExternal(appInfo?.repoUrl || 'https://github.com/hardfish82/SCTerm')}
               >
                 {t.settings.about.openRepo}
               </button>

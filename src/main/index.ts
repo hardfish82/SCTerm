@@ -443,7 +443,7 @@ function setupIPCHandlers(
       }
     }
   })
-  const REPO_URL = 'https://gitee.com/hardfish/SCTerm'
+  const REPO_URL = 'https://github.com/hardfish82/SCTerm'
   const RELEASES_URL = `${REPO_URL}/releases`
   const ISSUES_URL = `${REPO_URL}/issues/new`
 
@@ -476,12 +476,12 @@ function setupIPCHandlers(
     const currentVersion = app.getVersion()
     const endpoints = [
       {
-        api: 'https://gitee.com/api/v5/repos/hardfish/SCTerm/releases/latest',
+        api: 'https://api.github.com/repos/hardfish82/SCTerm/releases/latest',
         fallbackUrl: RELEASES_URL
       },
       {
-        api: 'https://api.github.com/repos/hardfish82/SCTerm/releases/latest',
-        fallbackUrl: 'https://github.com/hardfish82/SCTerm/releases'
+        api: 'https://gitee.com/api/v5/repos/hardfish/SCTerm/releases/latest',
+        fallbackUrl: 'https://gitee.com/hardfish/SCTerm/releases'
       }
     ]
 
