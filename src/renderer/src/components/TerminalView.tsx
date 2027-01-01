@@ -65,8 +65,8 @@ function TerminalViewComponent({
     try {
       const result = await window.electronAPI.execCommand({
         connectionId,
-        // 从 bash/zsh 历史文件提取 "时间戳\t命令"，按时间排序后取最近 5000 条
-        command: `(awk '/^#[0-9]+$/{ts=substr($0,2);next}{if($0!=""&&$0!="history"){print(ts?ts:"0")"\\t"$0;ts=""}}' ~/.bash_history 2>/dev/null;awk '/^: [0-9]+:[0-9]+;/{ts=$0;sub(/^: /,"",ts);sub(/:[0-9]+;.*/,"",ts);cmd=$0;sub(/^: [0-9]+:[0-9]+;/,"",cmd);if(cmd!=""&&cmd!="history")print ts"\\t"cmd;next}{if($0!=""&&$0!="history")print"0\\t"$0}' ~/.zsh_history 2>/dev/null)|sort -k1,1n|tail -5000`
+        // 分别取 bash/zsh 历史文件末尾 5000 条，保留原始写入顺序（避免无时间戳时 sort -k1,1n 按字母重排破坏时间顺序）
+        command: `(awk '/^#[0-9]+$/{ts=substr($0,2);next}{if($0!=""&&$0!="history"){print(ts?ts:"0")"\\t"$0;ts=""}}' ~/.bash_history 2>/dev/null | tail -n 5000; awk '/^: [0-9]+:[0-9]+;/{ts=$0;sub(/^: /,"",ts);sub(/:[0-9]+;.*/,"",ts);cmd=$0;sub(/^: [0-9]+:[0-9]+;/,"",cmd);if(cmd!=""&&cmd!="history")print ts"\\t"cmd;next}{if($0!=""&&$0!="history")print"0\\t"$0}' ~/.zsh_history 2>/dev/null | tail -n 5000)`
       })
       if (result.success && result.output) {
         const lines = (result.output as string)

@@ -1,4 +1,7 @@
 import Store from 'electron-store'
+import crypto from 'crypto'
+import fs from 'fs'
+import path from 'path'
 import { AppConfig, TerminalConfig, ShortcutConfig } from '../shared/types'
 import {
   DEFAULT_TERMINAL_CONFIG,
@@ -70,14 +73,94 @@ const DEFAULT_CONFIG: AppConfig = {
   autoCheckUpdates: true
 }
 
+const LEGACY_ENCRYPTION_KEY = 'scterm-config-encryption-key'
+const KEY_FILE_NAME = '.scterm-key'
+
+function getElectronModules(): { app?: Electron.App; safeStorage?: Electron.SafeStorage } {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const electron = require('electron')
+    return { app: electron?.app, safeStorage: electron?.safeStorage }
+  } catch {
+    return {}
+  }
+}
+
+function resolveEncryptionKey(): { key: string; migratedFromLegacy: boolean } {
+  const { app, safeStorage } = getElectronModules()
+  if (!app || !safeStorage || typeof safeStorage.isEncryptionAvailable !== 'function' || !safeStorage.isEncryptionAvailable()) {
+    return { key: LEGACY_ENCRYPTION_KEY, migratedFromLegacy: false }
+  }
+
+  try {
+    const userDataDir = app.getPath('userData')
+    const keyFilePath = path.join(userDataDir, KEY_FILE_NAME)
+
+    if (fs.existsSync(keyFilePath)) {
+      const encrypted = fs.readFileSync(keyFilePath)
+      const decryptedKey = safeStorage.decryptString(encrypted)
+      if (decryptedKey) {
+        return { key: decryptedKey, migratedFromLegacy: false }
+      }
+    }
+
+    // 首次升级到 safeStorage：生成本机专属随机 256-bit 密钥并使用系统 Keychain/DPAPI 加密保存
+    const newKey = crypto.randomBytes(32).toString('hex')
+    fs.mkdirSync(userDataDir, { recursive: true })
+    const encryptedKey = safeStorage.encryptString(newKey)
+    fs.writeFileSync(keyFilePath, encryptedKey, { mode: 0o600 })
+    return { key: newKey, migratedFromLegacy: true }
+  } catch (error) {
+    console.warn('safeStorage key initialization failed, falling back:', error)
+    return { key: LEGACY_ENCRYPTION_KEY, migratedFromLegacy: false }
+  }
+}
+
 export class ConfigManager {
   private store: Store<AppConfig>
 
   constructor() {
-    this.store = new Store<AppConfig>({
+    const { key, migratedFromLegacy } = resolveEncryptionKey()
+
+    if (migratedFromLegacy) {
+      this.store = this.migrateLegacyStore(key)
+    } else {
+      this.store = new Store<AppConfig>({
+        defaults: DEFAULT_CONFIG,
+        encryptionKey: key
+      })
+    }
+  }
+
+  private migrateLegacyStore(newKey: string): Store<AppConfig> {
+    let legacyData: Partial<AppConfig> | null = null
+    try {
+      const legacyStore = new Store<AppConfig>({
+        defaults: DEFAULT_CONFIG,
+        encryptionKey: LEGACY_ENCRYPTION_KEY
+      })
+      const raw = legacyStore.store
+      if (raw && (Array.isArray(raw.hosts) && raw.hosts.length > 0 || raw.terminal)) {
+        legacyData = JSON.parse(JSON.stringify(raw))
+      }
+      // 清空旧密文文件以便新密钥干净写入
+      if (legacyStore.path && fs.existsSync(legacyStore.path)) {
+        fs.unlinkSync(legacyStore.path)
+      }
+    } catch (error) {
+      console.warn('No legacy config to migrate or migration skipped:', error)
+    }
+
+    const store = new Store<AppConfig>({
       defaults: DEFAULT_CONFIG,
-      encryptionKey: 'scterm-config-encryption-key'
+      encryptionKey: newKey
     })
+
+    if (legacyData) {
+      store.set(this.normalizeConfig(legacyData))
+    }
+
+    return store
   }
 
   getConfig(): AppConfig {

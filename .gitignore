@@ -1,6 +1,10 @@
 node_modules
 dist
 dist_electron
-build.log
-pack.log
+out
+coverage
+*.log
+.DS_Store
 .vscode
+.idea
+test-upload.txt
